@@ -92,12 +92,19 @@ const SAVE_KEY = 'every_last_grain_multilevel_v1';
 export class CornfieldScene {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
-  private composer: EffectComposer;
-  private bloomPass: UnrealBloomPass;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private animFrameId = 0;
   private clock = new THREE.Clock();
+  private readonly isTouchDevice =
+    typeof window !== 'undefined' &&
+    ('ontouchstart' in window ||
+      navigator.maxTouchPoints > 0 ||
+      window.matchMedia?.('(pointer: coarse)').matches);
+  private readonly isLowPowerMobile =
+    typeof window !== 'undefined' && (window.innerWidth < 768 || this.isTouchDevice);
 
   // World & Data
   private field: MultiLevelCornfield;
@@ -141,6 +148,10 @@ export class CornfieldScene {
   private pitch = -0.1;
   private keys = new Set<string>();
   private pointerLocked = false;
+  private touchPlayActive = false;
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private touchHarvesting = false;
   private isDiggingInput = false;
   private verticalVel = 0;
   private grounded = true;
@@ -252,9 +263,17 @@ export class CornfieldScene {
     this.relics = generateRelics(Array.from(this.foundRelicIds));
     this.clearedPctCache = this.field.getLevelClearedPercentage(this.currentFieldLevel);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    const viewW = container.clientWidth || window.innerWidth || 360;
+    const viewH = container.clientHeight || window.innerHeight || 640;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: !this.isLowPowerMobile,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, this.isLowPowerMobile ? 1.5 : 2),
+    );
+    this.renderer.setSize(viewW, viewH);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -264,25 +283,22 @@ export class CornfieldScene {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0xedd19b, 0.005);
 
-    this.camera = new THREE.PerspectiveCamera(
-      68,
-      container.clientWidth / container.clientHeight,
-      0.1,
-      450,
-    );
+    this.camera = new THREE.PerspectiveCamera(68, viewW / viewH, 0.1, 450);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(container.clientWidth, container.clientHeight),
-      0.14,
-      0.35,
-      0.94,
-    );
-    this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
+    if (!this.isLowPowerMobile) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(viewW, viewH),
+        0.14,
+        0.35,
+        0.94,
+      );
+      this.composer.addPass(this.bloomPass);
+      this.composer.addPass(new OutputPass());
+    }
 
     this.buildSkyAndLights();
     this.buildGroundAndFence();
@@ -456,7 +472,8 @@ export class CornfieldScene {
     const sun = new THREE.DirectionalLight(0xffe0a3, 2.25);
     sun.position.copy(sunDir).multiplyScalar(62);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const shadowSize = this.isLowPowerMobile ? 1024 : 2048;
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.near = 10;
     sun.shadow.camera.far = 160;
     const d = 42;
@@ -641,7 +658,7 @@ export class CornfieldScene {
       stalkMesh.receiveShadow = true;
 
       const leafMesh = new THREE.InstancedMesh(this.leafGeo, this.leafMat, data.count);
-      leafMesh.castShadow = true;
+      leafMesh.castShadow = !this.isLowPowerMobile;
       leafMesh.receiveShadow = true;
 
       const cobMesh = new THREE.InstancedMesh(this.cobGeo, this.cobMat, data.count);
@@ -1061,13 +1078,61 @@ export class CornfieldScene {
     }
   }
 
+  private isActivePlay(): boolean {
+    return this.pointerLocked || this.touchPlayActive;
+  }
+
   public requestPointerLock() {
-    this.renderer.domElement.requestPointerLock?.();
+    if (this.isTouchDevice || typeof this.renderer.domElement.requestPointerLock !== 'function') {
+      this.touchPlayActive = true;
+      this.emitStats();
+      return;
+    }
+    try {
+      const res = this.renderer.domElement.requestPointerLock() as unknown;
+      if (res && typeof (res as Promise<void>).catch === 'function') {
+        (res as Promise<void>).catch(() => {
+          this.touchPlayActive = true;
+          this.emitStats();
+        });
+      }
+    } catch {
+      this.touchPlayActive = true;
+      this.emitStats();
+    }
   }
 
   public exitPointerLock() {
+    this.touchPlayActive = false;
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.touchHarvesting = false;
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock?.();
+    }
+    this.emitStats();
+  }
+
+  public setTouchMove(x: number, y: number) {
+    this.touchMoveX = THREE.MathUtils.clamp(x, -1, 1);
+    this.touchMoveY = THREE.MathUtils.clamp(y, -1, 1);
+  }
+
+  public addTouchLook(dx: number, dy: number) {
+    if (!this.isActivePlay()) return;
+    const sens = 0.0045;
+    this.yaw -= dx * sens;
+    this.pitch = Math.max(-Math.PI * 0.42, Math.min(Math.PI * 0.4, this.pitch - dy * sens));
+  }
+
+  public setTouchHarvest(active: boolean) {
+    this.touchHarvesting = active;
+  }
+
+  public triggerJump() {
+    if (this.grounded && this.isActivePlay()) {
+      this.verticalVel = 5.6;
+      this.grounded = false;
     }
   }
 
@@ -1254,7 +1319,7 @@ export class CornfieldScene {
       this.setPovMode('second');
     } else if (code === 'Digit3') {
       this.setPovMode('third');
-    } else if (code === 'Space' && this.grounded && this.pointerLocked) {
+    } else if (code === 'Space' && this.grounded && this.isActivePlay()) {
       this.verticalVel = 5.6;
       this.grounded = false;
     }
@@ -1302,13 +1367,13 @@ export class CornfieldScene {
 
   private onResize = () => {
     if (!this.container) return;
-    const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
+    const w = this.container.clientWidth || window.innerWidth || 360;
+    const h = this.container.clientHeight || window.innerHeight || 640;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
-    this.bloomPass.setSize(w, h);
+    this.composer?.setSize(w, h);
+    this.bloomPass?.setSize(w, h);
   };
 
   private bindEvents() {
@@ -1333,7 +1398,7 @@ export class CornfieldScene {
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     window.removeEventListener('resize', this.onResize);
     this.saveGame();
-    this.composer.dispose();
+    this.composer?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
@@ -1381,7 +1446,11 @@ export class CornfieldScene {
       this.emitStats();
     }
 
-    this.composer.render();
+    if (this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 
   private updateRobot(dt: number, elapsed: number) {
@@ -1475,7 +1544,9 @@ export class CornfieldScene {
   private updateMovement(dt: number) {
     const bootsMult = 1 + (this.upgrades.boots || 0) * 0.1;
     const strideMult = 1 + (this.skills.end_stride || 0) * 0.1;
-    const isSprinting = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const touchMag = Math.hypot(this.touchMoveX, this.touchMoveY);
+    const isSprinting =
+      this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || touchMag > 0.85;
     const tirelessBonus = (this.skills.end_tireless || 0) >= 1 ? 1.35 : 1.0;
     const speed = 5.4 * bootsMult * strideMult * (isSprinting ? 1.55 * tirelessBonus : 1.0);
 
@@ -1483,11 +1554,16 @@ export class CornfieldScene {
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const move = new THREE.Vector3();
 
-    if (this.pointerLocked) {
+    if (this.isActivePlay()) {
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) move.add(forward);
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) move.sub(forward);
       if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) move.add(right);
       if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) move.sub(right);
+
+      if (Math.abs(this.touchMoveX) > 0.08 || Math.abs(this.touchMoveY) > 0.08) {
+        move.addScaledVector(forward, this.touchMoveY);
+        move.addScaledVector(right, this.touchMoveX);
+      }
     }
 
     const activeHalf = getLevelBounds(this.currentFieldLevel).outerHalf;
@@ -1636,7 +1712,9 @@ export class CornfieldScene {
   }
 
   private updateHarvesting(dt: number, elapsed: number) {
-    const activeInput = (this.isDiggingInput || this.keys.has('KeyE')) && this.pointerLocked;
+    const activeInput =
+      (this.isDiggingInput || this.keys.has('KeyE') || this.touchHarvesting) &&
+      this.isActivePlay();
     const cap = this.getBagCapacity();
     const spaceInBag = Math.max(0, cap - this.bagKg);
     const tool = TOOL_MAP[this.equippedTool];
@@ -1887,6 +1965,8 @@ export class CornfieldScene {
       frenzyCooldown: this.frenzyCooldown,
       frenzyActive: this.frenzyActive,
       pointerLocked: this.pointerLocked,
+      isPlaying: this.isActivePlay(),
+      isTouchDevice: this.isTouchDevice,
       povMode: this.povMode,
       effectiveKgPerSec: this.getEffectiveKgPerSec(),
       effectiveRadius: this.getEffectiveRadius(),

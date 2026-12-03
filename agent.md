@@ -14,11 +14,12 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `3` (initial root commit + `agent.md` ledger + `AGENTS.md` workspace instructions)
+- **Total Commits:** `4` (initial root commit + `agent.md` + `AGENTS.md` + mobile support fix)
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
-  3. `HEAD` (`docs: add AGENTS.md and update agent.md ledger`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added `AGENTS.md` pointing to `agent.md`
+  3. `25e8137` | `2026-12-03 11:51 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add AGENTS.md and update agent.md ledger`
+  4. `HEAD` (`fix: add mobile touch controls, pointer-lock fallback, and responsive layout`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added mobile touch controls, pointer-lock fallback, mobile WebGL tuning, and responsive HUD
 
 ---
 
@@ -78,7 +79,7 @@ git push -u origin feat/crop-harvester-simulator
 - `src/engine/farmsteadProps.ts` (`buildFarmsteadAndLandscape`) — Concrete silo pad, galvanized silo + auger, red barn, parked tractor, hay bales, spinning windmill, treeline, drifting clouds (all hills removed)
 - `src/engine/proceduralTextures.ts` — Procedural soil, corn stalk/leaf/cob, corrugated metal, barn wood, meadow, glow sprite, and `ScaleDisplayBoard` textures
 - `src/audio/soundEngine.ts` (`soundEngine`) — Zero-dependency Web Audio synthesizer
-- `src/components/` — `HUD.tsx`, `SupplyTerminalModal.tsx`, `JournalModal.tsx`, `ToastFeed.tsx`
+- `src/components/` — `HUD.tsx`, `MobileControls.tsx`, `SupplyTerminalModal.tsx`, `JournalModal.tsx`, `ToastFeed.tsx`
 
 ---
 

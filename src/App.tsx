@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { HUD } from './components/HUD';
 import { JournalModal } from './components/JournalModal';
+import { MobileControls } from './components/MobileControls';
 import { SupplyTerminalModal } from './components/SupplyTerminalModal';
 import { ToastFeed } from './components/ToastFeed';
 import { CornfieldScene } from './engine/CornfieldScene';
@@ -47,6 +48,10 @@ const INITIAL_STATS: GameStatsSnapshot = {
   frenzyCooldown: 0,
   frenzyActive: 0,
   pointerLocked: false,
+  isPlaying: false,
+  isTouchDevice:
+    typeof window !== 'undefined' &&
+    ('ontouchstart' in window || navigator.maxTouchPoints > 0),
   povMode: 'third',
   effectiveKgPerSec: 0.95,
   effectiveRadius: 0.85,
@@ -62,6 +67,7 @@ export function App() {
   const [modal, setModal] = useState<'shop' | 'journal' | null>(null);
   const [muted, setMuted] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [webglError, setWebglError] = useState<string | null>(null);
 
   const pushToast = (toast: Omit<ToastItem, 'id'>) => {
     const id = toastIdRef.current++;
@@ -73,19 +79,27 @@ export function App() {
 
   useEffect(() => {
     if (!mountRef.current) return;
-    const game = new CornfieldScene(mountRef.current, {
-      onStatsUpdate: setStats,
-      onToast: pushToast,
-      onOpenModal: (next) => {
-        setModal((prev) => (prev === next ? null : next));
-      },
-    });
-    sceneRef.current = game;
-
-    return () => {
-      game.dispose();
-      sceneRef.current = null;
-    };
+    try {
+      const game = new CornfieldScene(mountRef.current, {
+        onStatsUpdate: setStats,
+        onToast: pushToast,
+        onOpenModal: (next) => {
+          setModal((prev) => (prev === next ? null : next));
+        },
+      });
+      sceneRef.current = game;
+      return () => {
+        game.dispose();
+        sceneRef.current = null;
+      };
+    } catch (err) {
+      setWebglError(
+        err instanceof Error
+          ? err.message
+          : 'WebGL could not be initialized on this browser.',
+      );
+      return undefined;
+    }
   }, []);
 
   useEffect(() => {
@@ -111,14 +125,38 @@ export function App() {
   };
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-stone-950">
+    <main className="relative h-[100dvh] w-screen overflow-hidden touch-none bg-stone-950">
       <div ref={mountRef} className="h-full w-full" aria-label="3D Cornfield Viewport" />
+
+      {webglError && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950 p-6 text-center">
+          <div className="max-w-sm rounded-2xl border border-rose-500/40 bg-stone-900 p-6">
+            <h1 className="text-lg font-bold text-rose-300">3D Graphics Unavailable</h1>
+            <p className="mt-2 text-xs text-stone-300">
+              Your mobile browser could not initialize WebGL ({webglError}). Try enabling hardware
+              acceleration or opening in Chrome / Safari.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {stats.isTouchDevice && stats.isPlaying && modal === null && (
+        <MobileControls
+          stats={stats}
+          onTouchMove={(x, y) => sceneRef.current?.setTouchMove(x, y)}
+          onTouchLook={(dx, dy) => sceneRef.current?.addTouchLook(dx, dy)}
+          onTouchHarvest={(active) => sceneRef.current?.setTouchHarvest(active)}
+          onJump={() => sceneRef.current?.triggerJump()}
+          onTriggerFrenzy={() => sceneRef.current?.triggerFrenzy()}
+        />
+      )}
 
       <HUD
         stats={stats}
         muted={muted}
         modalOpen={modal !== null}
         onEnterField={() => sceneRef.current?.requestPointerLock()}
+        onExitPlay={() => sceneRef.current?.exitPointerLock()}
         onOpenShop={() => {
           sceneRef.current?.exitPointerLock();
           setModal('shop');

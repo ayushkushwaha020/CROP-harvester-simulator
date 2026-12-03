@@ -128,6 +128,8 @@ export interface GameStatsSnapshot {
   frenzyCooldown: number;
   frenzyActive: number;
   pointerLocked: boolean;
+  isPlaying: boolean;
+  isTouchDevice: boolean;
   povMode: PovMode;
   effectiveKgPerSec: number;
   effectiveRadius: number;

@@ -6,6 +6,7 @@ import {
   Bot,
   Compass,
   Eye,
+  Pause,
   Play,
   RotateCcw,
   ShoppingBag,
@@ -20,6 +21,7 @@ interface HUDProps {
   muted: boolean;
   modalOpen: boolean;
   onEnterField: () => void;
+  onExitPlay: () => void;
   onOpenShop: () => void;
   onOpenJournal: () => void;
   onToggleMute: () => void;
@@ -34,6 +36,7 @@ export const HUD: React.FC<HUDProps> = ({
   muted,
   modalOpen,
   onEnterField,
+  onExitPlay,
   onOpenShop,
   onOpenJournal,
   onToggleMute,
@@ -49,11 +52,11 @@ export const HUD: React.FC<HUDProps> = ({
   const hasFrenzy = (stats.skills.rep_frenzy || 0) >= 1;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2.5 sm:p-4">
       {/* Top Row */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start justify-between gap-2 sm:gap-4">
         {/* Top-Left Economy & Progress */}
-        <div className="pointer-events-auto w-72 rounded-2xl border border-stone-700/60 bg-stone-950/75 p-3.5 shadow-xl backdrop-blur-md">
+        <div className="pointer-events-auto w-44 rounded-2xl border border-stone-700/60 bg-stone-950/75 p-2.5 shadow-xl backdrop-blur-md sm:w-72 sm:p-3.5">
           <div className="flex items-baseline justify-between">
             <div className="text-2xl font-black tracking-tight text-emerald-400">
               ${stats.cash.toFixed(2)}
@@ -155,26 +158,41 @@ export const HUD: React.FC<HUDProps> = ({
 
           <button
             onClick={onOpenShop}
-            className="flex items-center gap-1.5 rounded-xl border border-stone-700/70 bg-stone-950/80 px-3 py-2 text-xs font-semibold text-stone-100 shadow-lg backdrop-blur-md transition hover:border-amber-400/60 hover:bg-stone-900"
+            className="flex items-center gap-1 rounded-xl border border-stone-700/70 bg-stone-950/80 px-2.5 py-2 text-xs font-semibold text-stone-100 shadow-lg backdrop-blur-md transition hover:border-amber-400/60 hover:bg-stone-900 sm:gap-1.5 sm:px-3"
           >
             <ShoppingBag className="h-4 w-4 text-amber-400" />
-            Supply Shed
-            <kbd className="rounded bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300">B</kbd>
+            <span className="hidden sm:inline">Supply Shed</span>
+            <span className="sm:hidden">Shop</span>
+            <kbd className="hidden rounded bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 sm:inline">
+              B
+            </kbd>
           </button>
 
           <button
             onClick={onOpenJournal}
-            className="relative flex items-center gap-1.5 rounded-xl border border-stone-700/70 bg-stone-950/80 px-3 py-2 text-xs font-semibold text-stone-100 shadow-lg backdrop-blur-md transition hover:border-amber-400/60 hover:bg-stone-900"
+            className="relative flex items-center gap-1 rounded-xl border border-stone-700/70 bg-stone-950/80 px-2.5 py-2 text-xs font-semibold text-stone-100 shadow-lg backdrop-blur-md transition hover:border-amber-400/60 hover:bg-stone-900 sm:gap-1.5 sm:px-3"
           >
             <BookOpen className="h-4 w-4 text-cyan-400" />
-            Journal
-            <kbd className="rounded bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300">J</kbd>
+            <span className="hidden sm:inline">Journal</span>
+            <kbd className="hidden rounded bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 sm:inline">
+              J
+            </kbd>
             {stats.skillPoints > 0 && (
               <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[10px] font-black text-stone-950">
                 {stats.skillPoints}
               </span>
             )}
           </button>
+
+          {stats.isTouchDevice && stats.isPlaying && (
+            <button
+              onClick={onExitPlay}
+              title="Pause / Menu"
+              className="rounded-xl border border-stone-700/70 bg-stone-950/80 p-2 text-stone-200 shadow-lg backdrop-blur-md"
+            >
+              <Pause className="h-4 w-4" />
+            </button>
+          )}
 
           <button
             onClick={onToggleMute}
@@ -194,8 +212,8 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       </div>
 
-      {/* Center Crosshair or Click-to-Play Overlay */}
-      {stats.pointerLocked ? (
+      {/* Center Crosshair or Click/Tap-to-Play Overlay */}
+      {stats.isPlaying ? (
         <div className="pointer-events-none fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
           <div
             className={`h-3 w-3 rounded-full border-2 transition ${
@@ -209,8 +227,8 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       ) : (
         !modalOpen && (
-          <div className="pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[2px]">
-            <div className="max-w-md rounded-2xl border border-amber-400/40 bg-stone-950/90 p-6 text-center shadow-2xl">
+          <div className="pointer-events-auto fixed inset-0 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
+            <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-amber-400/40 bg-stone-950/90 p-5 text-center shadow-2xl sm:p-6">
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
                 <Wheat className="h-6 w-6" />
               </div>
@@ -227,27 +245,44 @@ export const HUD: React.FC<HUDProps> = ({
                 className="mt-5 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-black text-stone-950 shadow-lg transition hover:bg-amber-400"
               >
                 <Play className="h-4 w-4 fill-current" />
-                Click to Enter Cornfield
+                {stats.isTouchDevice ? 'Tap to Enter Cornfield' : 'Click to Enter Cornfield'}
               </button>
 
-              <div className="mt-5 grid grid-cols-2 gap-2 text-left text-xs text-stone-300">
-                <div className="rounded-lg bg-stone-900/90 px-3 py-2">
-                  <span className="font-bold text-amber-300">WASD + Shift</span> — Walk / Sprint
+              {stats.isTouchDevice ? (
+                <div className="mt-5 grid grid-cols-2 gap-2 text-left text-xs text-stone-300">
+                  <div className="rounded-lg bg-stone-900/90 px-3 py-2">
+                    <span className="font-bold text-amber-300">Left Stick</span> — Walk / Sprint
+                  </div>
+                  <div className="rounded-lg bg-stone-900/90 px-3 py-2">
+                    <span className="font-bold text-amber-300">Swipe Screen</span> — Look &amp; Aim
+                  </div>
+                  <div className="rounded-lg bg-stone-900/90 px-3 py-2">
+                    <span className="font-bold text-amber-300">Hold Cut</span> — Harvest Corn
+                  </div>
+                  <div className="rounded-lg bg-stone-900/90 px-3 py-2">
+                    <span className="font-bold text-emerald-300">Silo Prompt</span> — Sell Grain
+                  </div>
                 </div>
-                <div className="rounded-lg bg-stone-900/90 px-3 py-2">
-                  <span className="font-bold text-amber-300">Left Click / E</span> — Harvest Corn
+              ) : (
+                <div className="mt-5 grid grid-cols-2 gap-2 text-left text-xs text-stone-300">
+                  <div className="rounded-lg bg-stone-900/90 px-3 py-2">
+                    <span className="font-bold text-amber-300">WASD + Shift</span> — Walk / Sprint
+                  </div>
+                  <div className="rounded-lg bg-stone-900/90 px-3 py-2">
+                    <span className="font-bold text-amber-300">Left Click / E</span> — Harvest Corn
+                  </div>
+                  <div className="rounded-lg bg-stone-900/90 px-3 py-2">
+                    <span className="font-bold text-emerald-300">F at Silo</span> — Weigh &amp; Sell
+                  </div>
+                  <div className="rounded-lg bg-stone-900/90 px-3 py-2">
+                    <span className="font-bold text-cyan-300">B / J</span> — Shop &amp; Skills
+                  </div>
+                  <div className="col-span-2 rounded-lg bg-stone-900/90 px-3 py-2 text-center">
+                    <span className="font-bold text-amber-300">V or 1 / 2 / 3</span> — Switch 1st /
+                    2nd / 3rd Person POV
+                  </div>
                 </div>
-                <div className="rounded-lg bg-stone-900/90 px-3 py-2">
-                  <span className="font-bold text-emerald-300">F at Silo</span> — Weigh &amp; Sell
-                </div>
-                <div className="rounded-lg bg-stone-900/90 px-3 py-2">
-                  <span className="font-bold text-cyan-300">B / J</span> — Shop &amp; Skills
-                </div>
-                <div className="col-span-2 rounded-lg bg-stone-900/90 px-3 py-2 text-center">
-                  <span className="font-bold text-amber-300">V or 1 / 2 / 3</span> — Switch 1st /
-                  2nd / 3rd Person POV
-                </div>
-              </div>
+              )}
             </div>
           </div>
         )
@@ -262,8 +297,15 @@ export const HUD: React.FC<HUDProps> = ({
               onClick={onSellAtHopper}
               className="pointer-events-auto animate-pulse rounded-xl border border-emerald-400/60 bg-emerald-500/20 px-4 py-2 text-xs font-bold text-emerald-200 shadow-lg backdrop-blur-md"
             >
-              Press <kbd className="mx-1 rounded bg-emerald-950 px-1.5 py-0.5">F</kbd> to Weigh &amp;
-              Sell {stats.bagKg.toFixed(2)} kg (+$
+              {stats.isTouchDevice ? (
+                <span>Tap to Weigh &amp; Sell</span>
+              ) : (
+                <span>
+                  Press <kbd className="mx-1 rounded bg-emerald-950 px-1.5 py-0.5">F</kbd> to Weigh
+                  &amp; Sell
+                </span>
+              )}{' '}
+              {stats.bagKg.toFixed(2)} kg (+$
               {(stats.bagKg * stats.effectivePricePerKg).toFixed(2)})
             </button>
           )}
@@ -277,7 +319,7 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
 
         {/* Bottom Dock */}
-        <div className="pointer-events-auto flex w-full max-w-xl items-center gap-4 rounded-2xl border border-stone-700/60 bg-stone-950/80 px-4 py-3 shadow-2xl backdrop-blur-md">
+        <div className="pointer-events-auto flex w-full max-w-xl items-center gap-3 rounded-2xl border border-stone-700/60 bg-stone-950/80 px-3 py-2.5 shadow-2xl backdrop-blur-md sm:gap-4 sm:px-4 sm:py-3">
           {/* Active Tool */}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -285,15 +327,17 @@ export const HUD: React.FC<HUDProps> = ({
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: tool.color }}
               />
-              <span className="truncate text-sm font-bold text-stone-100">{tool.name}</span>
+              <span className="truncate text-xs font-bold text-stone-100 sm:text-sm">
+                {tool.name}
+              </span>
             </div>
-            <div className="mt-0.5 text-[11px] text-stone-400">
-              {stats.effectiveKgPerSec.toFixed(2)} kg/s • {stats.effectiveRadius.toFixed(2)}m swath
+            <div className="mt-0.5 text-[10px] text-stone-400 sm:text-[11px]">
+              {stats.effectiveKgPerSec.toFixed(2)} kg/s • {stats.effectiveRadius.toFixed(2)}m
             </div>
           </div>
 
           {/* Bag Gauge */}
-          <div className="w-56">
+          <div className="w-36 sm:w-56">
             <div className="flex items-center justify-between text-xs font-semibold">
               <span className={bagFull ? 'text-rose-400 animate-pulse' : 'text-stone-200'}>
                 {bagFull ? 'SACK FULL → Return to Silo' : 'Harvest Sack'}
