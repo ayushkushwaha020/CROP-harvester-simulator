@@ -14,10 +14,11 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `2` (initial root commit + this `agent.md` ledger commit)
+- **Total Commits:** `3` (initial root commit + `agent.md` ledger + `AGENTS.md` workspace instructions)
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
-  2. `HEAD` (`docs: add agent.md repository ledger`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added root `agent.md`
+  2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
+  3. `HEAD` (`docs: add AGENTS.md and update agent.md ledger`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added `AGENTS.md` pointing to `agent.md`
 
 ---
 
