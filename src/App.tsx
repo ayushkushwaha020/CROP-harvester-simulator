@@ -15,6 +15,8 @@ import {
   UpgradeId,
 } from './types/game';
 
+const HUD_SCALE_KEY = 'every_last_grain_hud_scale';
+
 const INITIAL_STATS: GameStatsSnapshot = {
   cash: 0,
   totalEarned: 0,
@@ -58,6 +60,17 @@ const INITIAL_STATS: GameStatsSnapshot = {
   effectivePricePerKg: 1.0,
 };
 
+function readInitialHudScale(): number {
+  try {
+    const raw = localStorage.getItem(HUD_SCALE_KEY);
+    if (!raw) return 0.95;
+    const val = parseFloat(raw);
+    return Number.isFinite(val) ? Math.max(0.7, Math.min(1.3, val)) : 0.95;
+  } catch {
+    return 0.95;
+  }
+}
+
 export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<CornfieldScene | null>(null);
@@ -66,6 +79,8 @@ export function App() {
   const [stats, setStats] = useState<GameStatsSnapshot>(INITIAL_STATS);
   const [modal, setModal] = useState<'shop' | 'journal' | null>(null);
   const [muted, setMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [hudScale, setHudScale] = useState<number>(readInitialHudScale);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [webglError, setWebglError] = useState<string | null>(null);
 
@@ -103,6 +118,19 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const onFsChange = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element };
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
+  }, []);
+
+  useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && modal !== null) {
         setModal(null);
@@ -111,6 +139,49 @@ export function App() {
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
   }, [modal]);
+
+  const handleToggleFullscreen = async () => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element;
+      webkitExitFullscreen?: () => Promise<void>;
+    };
+    const root = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void>;
+    };
+
+    try {
+      if (document.fullscreenElement || doc.webkitFullscreenElement) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } else if (root.requestFullscreen) {
+        await root.requestFullscreen();
+      } else if (root.webkitRequestFullscreen) {
+        await root.webkitRequestFullscreen();
+      } else {
+        pushToast({
+          title: 'Fullscreen Tip',
+          subtitle: 'Use Share → Add to Home Screen on iOS for full-screen play.',
+          tone: 'amber',
+        });
+      }
+    } catch {
+      pushToast({
+        title: 'Fullscreen blocked by browser',
+        subtitle: 'Try adding to Home Screen or enabling fullscreen in browser settings.',
+        tone: 'amber',
+      });
+    }
+  };
+
+  const handleChangeHudScale = (next: number) => {
+    const clamped = Math.round(Math.max(0.7, Math.min(1.3, next)) * 100) / 100;
+    setHudScale(clamped);
+    try {
+      localStorage.setItem(HUD_SCALE_KEY, String(clamped));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleToggleMute = () => {
     const next = !muted;
@@ -143,6 +214,7 @@ export function App() {
       {stats.isTouchDevice && stats.isPlaying && modal === null && (
         <MobileControls
           stats={stats}
+          hudScale={hudScale}
           onTouchMove={(x, y) => sceneRef.current?.setTouchMove(x, y)}
           onTouchLook={(dx, dy) => sceneRef.current?.addTouchLook(dx, dy)}
           onTouchHarvest={(active) => sceneRef.current?.setTouchHarvest(active)}
@@ -154,6 +226,8 @@ export function App() {
       <HUD
         stats={stats}
         muted={muted}
+        isFullscreen={isFullscreen}
+        hudScale={hudScale}
         modalOpen={modal !== null}
         onEnterField={() => sceneRef.current?.requestPointerLock()}
         onExitPlay={() => sceneRef.current?.exitPointerLock()}
@@ -166,6 +240,8 @@ export function App() {
           setModal('journal');
         }}
         onToggleMute={handleToggleMute}
+        onToggleFullscreen={handleToggleFullscreen}
+        onChangeHudScale={handleChangeHudScale}
         onSellAtHopper={() => sceneRef.current?.sellBagAtHopper()}
         onTriggerFrenzy={() => sceneRef.current?.triggerFrenzy()}
         onResetLot={handleResetLot}

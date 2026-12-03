@@ -4,6 +4,7 @@ import { GameStatsSnapshot } from '../types/game';
 
 interface MobileControlsProps {
   stats: GameStatsSnapshot;
+  hudScale: number;
   onTouchMove: (x: number, y: number) => void;
   onTouchLook: (dx: number, dy: number) => void;
   onTouchHarvest: (active: boolean) => void;
@@ -13,6 +14,7 @@ interface MobileControlsProps {
 
 export const MobileControls: React.FC<MobileControlsProps> = ({
   stats,
+  hudScale,
   onTouchMove,
   onTouchLook,
   onTouchHarvest,
@@ -20,6 +22,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onTriggerFrenzy,
 }) => {
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
+  const [stickActive, setStickActive] = useState(false);
   const [harvestHeld, setHarvestHeld] = useState(false);
 
   const stickTouchId = useRef<number | null>(null);
@@ -27,7 +30,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const lookTouchId = useRef<number | null>(null);
   const lastLookPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  const MAX_RADIUS = 40;
+  const baseSize = Math.round(104 * hudScale);
+  const knobSize = Math.round(42 * hudScale);
+  const maxRadius = Math.round(36 * hudScale);
+  const cutSize = Math.round(70 * hudScale);
+  const subBtnSize = Math.round(42 * hudScale);
+
   const hasFrenzy = (stats.skills.rep_frenzy || 0) >= 1;
 
   // Virtual Joystick handlers
@@ -39,6 +47,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const rect = e.currentTarget.getBoundingClientRect();
     stickTouchId.current = touch.identifier;
     stickCenter.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    setStickActive(true);
     updateStick(touch.clientX, touch.clientY);
   };
 
@@ -59,6 +68,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     for (let i = 0; i < e.changedTouches.length; i++) {
       if (e.changedTouches[i].identifier === stickTouchId.current) {
         stickTouchId.current = null;
+        setStickActive(false);
         setKnobOffset({ x: 0, y: 0 });
         onTouchMove(0, 0);
         break;
@@ -70,16 +80,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const dx = cx - stickCenter.current.x;
     const dy = cy - stickCenter.current.y;
     const dist = Math.hypot(dx, dy);
-    const clamped = Math.min(MAX_RADIUS, dist);
+    const clamped = Math.min(maxRadius, dist);
     const angle = Math.atan2(dy, dx);
     const nx = dist > 0 ? Math.cos(angle) * clamped : 0;
     const ny = dist > 0 ? Math.sin(angle) * clamped : 0;
     setKnobOffset({ x: nx, y: ny });
-    // Screen Y down = move backward (-Y in forward axis)
-    onTouchMove(nx / MAX_RADIUS, -ny / MAX_RADIUS);
+    onTouchMove(nx / maxRadius, -ny / maxRadius);
   };
 
-  // Full-screen Touch Look handlers (behind HUD buttons)
+  // Full-screen Touch Look handlers
   const handleLookStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (lookTouchId.current !== null) return;
     const touch = e.changedTouches[0];
@@ -124,23 +133,28 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
       {/* Left Virtual Movement Joystick */}
       <div
-        className="fixed bottom-24 left-4 z-30 flex h-28 w-28 touch-none items-center justify-center rounded-full border-2 border-amber-400/40 bg-stone-950/45 backdrop-blur-sm"
+        className={`fixed bottom-5 left-4 z-30 flex touch-none items-center justify-center rounded-full border-2 border-amber-400/45 bg-stone-950/35 backdrop-blur-[2px] transition-opacity ${
+          stickActive ? 'opacity-95' : 'opacity-65'
+        }`}
+        style={{ width: `${baseSize}px`, height: `${baseSize}px` }}
         onTouchStart={handleStickStart}
         onTouchMove={handleStickMove}
         onTouchEnd={handleStickEnd}
         onTouchCancel={handleStickEnd}
       >
         <div
-          className="h-12 w-12 rounded-full border border-amber-300/80 bg-amber-400/75 shadow-lg"
+          className="rounded-full border border-amber-200/80 bg-amber-400/80 shadow-lg"
           style={{
+            width: `${knobSize}px`,
+            height: `${knobSize}px`,
             transform: `translate(${knobOffset.x}px, ${knobOffset.y}px)`,
           }}
         />
       </div>
 
       {/* Right Action Buttons */}
-      <div className="fixed right-4 bottom-24 z-30 flex touch-none flex-col items-end gap-3">
-        <div className="flex items-center gap-2.5">
+      <div className="fixed right-4 bottom-5 z-30 flex touch-none flex-col items-end gap-2.5">
+        <div className="flex items-center gap-2">
           {hasFrenzy && (
             <button
               type="button"
@@ -149,9 +163,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 onTriggerFrenzy();
               }}
               disabled={stats.frenzyCooldown > 0 || stats.frenzyActive > 0}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-cyan-400/60 bg-cyan-950/80 text-cyan-300 shadow-lg backdrop-blur-sm active:scale-95"
+              style={{ width: `${subBtnSize}px`, height: `${subBtnSize}px` }}
+              className="flex items-center justify-center rounded-full border border-cyan-400/60 bg-cyan-950/70 text-cyan-300 opacity-80 shadow-lg backdrop-blur-sm active:scale-95 active:opacity-100"
+              aria-label="Frenzy"
             >
-              <Zap className="h-5 w-5" />
+              <Zap className="h-4 w-4" />
             </button>
           )}
           <button
@@ -160,10 +176,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               e.stopPropagation();
               onJump();
             }}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-stone-500/60 bg-stone-900/80 text-stone-100 shadow-lg backdrop-blur-sm active:scale-95"
+            style={{ width: `${subBtnSize}px`, height: `${subBtnSize}px` }}
+            className="flex items-center justify-center rounded-full border border-stone-400/50 bg-stone-900/65 text-stone-100 opacity-75 shadow-lg backdrop-blur-sm active:scale-95 active:opacity-100"
             aria-label="Jump"
           >
-            <ArrowUp className="h-5 w-5" />
+            <ArrowUp className="h-4 w-4" />
           </button>
         </div>
 
@@ -184,14 +201,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             setHarvestHeld(false);
             onTouchHarvest(false);
           }}
-          className={`flex h-20 w-20 flex-col items-center justify-center rounded-full border-2 font-black shadow-2xl backdrop-blur-sm transition active:scale-95 ${
+          style={{ width: `${cutSize}px`, height: `${cutSize}px` }}
+          className={`flex flex-col items-center justify-center rounded-full border-2 font-black shadow-2xl backdrop-blur-sm transition active:scale-95 ${
             harvestHeld
-              ? 'border-amber-200 bg-amber-400 text-stone-950'
-              : 'border-amber-400/70 bg-amber-500/80 text-stone-950'
+              ? 'border-amber-100 bg-amber-400 text-stone-950 opacity-100'
+              : 'border-amber-300/75 bg-amber-500/70 text-stone-950 opacity-80'
           }`}
         >
-          <Scissors className="h-6 w-6" />
-          <span className="mt-0.5 text-[10px] uppercase tracking-wider">Cut</span>
+          <Scissors className="h-5 w-5" />
+          <span className="mt-0.5 text-[9px] uppercase tracking-wider">Cut</span>
         </button>
       </div>
     </>
