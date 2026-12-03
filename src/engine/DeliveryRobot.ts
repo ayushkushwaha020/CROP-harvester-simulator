@@ -9,11 +9,15 @@ export class DeliveryRobot {
   public carryKg = 0;
   public tripsInCycle = 0;
   public shopDeliveries = 0;
+  private carriedInCycleKg = 0;
 
   private cargoCornMesh!: THREE.Mesh;
   private beaconMesh!: THREE.Mesh;
   private wheels: THREE.Mesh[] = [];
   private pos = new THREE.Vector3(HOPPER_POS.x + 2.0, 0, HOPPER_POS.z - 0.5);
+  private readonly hopperTarget = new THREE.Vector3(HOPPER_POS.x + 1.25, 0, HOPPER_POS.z + 1.2);
+  private readonly shopTarget = new THREE.Vector3(HOPPER_POS.x + 1.6, 0, HOPPER_POS.z - 1.5);
+  private readonly playerTarget = new THREE.Vector3();
 
   constructor() {
     this.buildMesh();
@@ -102,9 +106,51 @@ export class DeliveryRobot {
     this.carryKg = 0;
     this.tripsInCycle = 0;
     this.shopDeliveries = 0;
+    this.carriedInCycleKg = 0;
     this.pos.set(HOPPER_POS.x + 2.0, 0, HOPPER_POS.z - 0.5);
     this.root.position.copy(this.pos);
     this.root.visible = false;
+  }
+
+  public restoreState(
+    state: RobotState,
+    carryKg: number,
+    tripsInCycle: number,
+    shopDeliveries: number,
+    carriedInCycleKg = carryKg,
+  ) {
+    this.state = state;
+    this.carryKg = Math.max(0, carryKg);
+    this.tripsInCycle = Math.max(0, Math.min(2, Math.floor(tripsInCycle)));
+    this.shopDeliveries = Math.max(0, Math.floor(shopDeliveries));
+    this.carriedInCycleKg = Math.max(0, carriedInCycleKg);
+    if (this.state === 'idle' || this.state === 'returning_shop') {
+      this.pos.copy(this.shopTarget);
+    } else if (this.state === 'to_hopper') {
+      this.pos.copy(this.hopperTarget);
+    }
+    this.root.position.copy(this.pos);
+  }
+
+  public getCarriedInCycleKg(): number {
+    return this.carriedInCycleKg;
+  }
+
+  public dispose() {
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    this.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry) geos.add(obj.geometry);
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((m) => mats.add(m));
+        } else if (obj.material) {
+          mats.add(obj.material);
+        }
+      }
+    });
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
   }
 
   public getStateLabel(): string {
@@ -138,9 +184,7 @@ export class DeliveryRobot {
     this.root.visible = opts.enabled;
     if (!opts.enabled) return;
 
-    const hopperTarget = new THREE.Vector3(HOPPER_POS.x + 1.25, 0, HOPPER_POS.z + 1.2);
-    const shopTarget = new THREE.Vector3(HOPPER_POS.x + 1.6, 0, HOPPER_POS.z - 1.5);
-    const playerTarget = new THREE.Vector3(opts.playerX, 0, opts.playerZ);
+    this.playerTarget.set(opts.playerX, 0, opts.playerZ);
 
     // Pulse beacon
     const pulse = Math.sin(elapsed * 6) > 0 ? 0xfacc15 : 0xb45309;
@@ -159,17 +203,32 @@ export class DeliveryRobot {
     if (this.state === 'idle') {
       if (opts.bagKg >= 0.25) {
         this.state = 'to_player';
+      } else if (this.pos.distanceTo(this.shopTarget) > 0.75) {
+        // Walk back to standby dock at Shop
+        const dx = this.shopTarget.x - this.pos.x;
+        const dz = this.shopTarget.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        const step = Math.min(dist, opts.speed * dt);
+        const nx = dx / dist;
+        const nz = dz / dist;
+        this.pos.x += nx * step;
+        this.pos.z += nz * step;
+        this.root.position.set(this.pos.x, Math.sin(elapsed * 18) * 0.012, this.pos.z);
+        this.root.rotation.y = Math.atan2(nx, nz);
+        for (const w of this.wheels) {
+          w.rotation.x += step * 5.2;
+        }
       }
       return;
     }
 
-    let dest = playerTarget;
+    let dest = this.playerTarget;
     let arriveDist = 1.45;
     if (this.state === 'to_hopper') {
-      dest = hopperTarget;
+      dest = this.hopperTarget;
       arriveDist = 0.85;
     } else if (this.state === 'returning_shop') {
-      dest = shopTarget;
+      dest = this.shopTarget;
       arriveDist = 0.65;
     }
 
@@ -196,8 +255,11 @@ export class DeliveryRobot {
       const picked = opts.onPickupFromBag(opts.perTripCapacity);
       if (picked > 0.01) {
         this.carryKg = picked;
+        this.carriedInCycleKg += picked;
         this.state = 'to_hopper';
       } else {
+        this.tripsInCycle = 0;
+        this.carriedInCycleKg = 0;
         this.state = 'idle';
       }
     } else if (this.state === 'to_hopper') {
@@ -211,12 +273,18 @@ export class DeliveryRobot {
       } else if (opts.bagKg >= 0.15) {
         this.state = 'to_player';
       } else {
+        this.tripsInCycle = 0;
+        this.carriedInCycleKg = 0;
         this.state = 'idle';
       }
     } else if (this.state === 'returning_shop') {
+      const hadMeaningfulCargo = this.carriedInCycleKg >= 0.15;
       this.tripsInCycle = 0;
-      this.shopDeliveries += 1;
-      opts.onCompleteShopReturn();
+      this.carriedInCycleKg = 0;
+      if (hadMeaningfulCargo) {
+        this.shopDeliveries += 1;
+        opts.onCompleteShopReturn();
+      }
       this.state = opts.bagKg >= 0.25 ? 'to_player' : 'idle';
     }
   }

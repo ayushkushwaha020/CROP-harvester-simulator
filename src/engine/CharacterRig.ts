@@ -32,19 +32,19 @@ export class CharacterRig {
   }
 
   private buildCharacter() {
-    // Stylized Blender-inspired clean PBR palette
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1bfa0, roughness: 0.65 });
-    const jacketMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 }); // warm ochre canvas jacket
-    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 });
-    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.84 }); // indigo denim
-    const bootMat = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.72 });
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 });
-    const packMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.8 }); // olive survival pack
-    const strapMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.7 });
-    const hatMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.88 }); // golden straw hat
-    const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 }); // crimson band
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x3a2416, roughness: 0.85 });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.15, metalness: 0.1 });
+    // Stylized matte Lambert + metallic accent palette for mobile GPU efficiency
+    const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1bfa0 });
+    const jacketMat = new THREE.MeshLambertMaterial({ color: 0xb45309 }); // warm ochre canvas jacket
+    const shirtMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
+    const jeansMat = new THREE.MeshLambertMaterial({ color: 0x1e3a5f }); // indigo denim
+    const bootMat = new THREE.MeshLambertMaterial({ color: 0x3b2314 });
+    const gloveMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+    const packMat = new THREE.MeshLambertMaterial({ color: 0x3f6212 }); // olive survival pack
+    const strapMat = new THREE.MeshLambertMaterial({ color: 0x292524 });
+    const hatMat = new THREE.MeshLambertMaterial({ color: 0xeab308 }); // golden straw hat
+    const hatBandMat = new THREE.MeshLambertMaterial({ color: 0x991b1b }); // crimson band
+    const hairMat = new THREE.MeshLambertMaterial({ color: 0x3a2416 });
+    const eyeMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
 
     this.hips.position.y = 0.84;
     this.root.add(this.hips);
@@ -241,10 +241,45 @@ export class CharacterRig {
     this.setTool('husker');
   }
 
-  public setTool(toolId: ToolId) {
+  private clearAndDisposeToolMount() {
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    this.handToolMount.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry) geos.add(obj.geometry);
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((m) => mats.add(m));
+        } else if (obj.material) {
+          mats.add(obj.material);
+        }
+      }
+    });
     while (this.handToolMount.children.length > 0) {
       this.handToolMount.remove(this.handToolMount.children[0]);
     }
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
+  }
+
+  public dispose() {
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    this.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.geometry) geos.add(obj.geometry);
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((m) => mats.add(m));
+        } else if (obj.material) {
+          mats.add(obj.material);
+        }
+      }
+    });
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
+  }
+
+  public setTool(toolId: ToolId) {
+    this.clearAndDisposeToolMount();
     this.toolRotor = null;
 
     const tool = TOOL_MAP[toolId];
@@ -351,14 +386,15 @@ export class CharacterRig {
       this.rightLeg.rotation.x = 0.3;
       this.leftArm.rotation.x = -0.6;
     } else {
-      this.leftLeg.rotation.x *= 0.82;
-      this.rightLeg.rotation.x *= 0.82;
-      this.leftArm.rotation.x *= 0.82;
+      const decay = Math.exp(-12 * dt);
+      this.leftLeg.rotation.x *= decay;
+      this.rightLeg.rotation.x *= decay;
+      this.leftArm.rotation.x *= decay;
       if (!opts.isHarvesting) {
         this.rightArm.rotation.x = Math.sin(elapsed * 2.0) * 0.04;
       }
       this.hips.position.y = 0.84 + Math.sin(elapsed * 2.2) * 0.014;
-      this.torso.rotation.x *= 0.85;
+      this.torso.rotation.x *= Math.exp(-10 * dt);
     }
 
     // Harvesting arm animation
@@ -372,8 +408,9 @@ export class CharacterRig {
         this.rightArm.rotation.y = Math.cos(this.swingPhase) * 0.42;
       }
     } else {
-      this.rightArm.rotation.y *= 0.82;
-      this.rightArm.rotation.z *= 0.82;
+      const armDecay = Math.exp(-12 * dt);
+      this.rightArm.rotation.y *= armDecay;
+      this.rightArm.rotation.z *= armDecay;
     }
 
     if (this.toolRotor) {

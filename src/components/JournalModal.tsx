@@ -27,16 +27,27 @@ export const JournalModal: React.FC<JournalModalProps> = ({
   const [tab, setTab] = useState<'skills' | 'finds'>('skills');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-stone-950/95 shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="journal-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 backdrop-blur-sm sm:p-4"
+    >
+      <div className="flex max-h-[88dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-stone-950/95 shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 bg-stone-900/80 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 bg-stone-900/80 px-4 py-3 sm:px-6 sm:py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
               <BookOpen className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-stone-100">
+              <h2
+                id="journal-modal-title"
+                className="text-base font-bold tracking-tight text-stone-100 sm:text-lg"
+              >
                 Harvester’s Field Journal
               </h2>
               <p className="text-xs text-stone-400">
@@ -45,10 +56,11 @@ export const JournalModal: React.FC<JournalModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={() => setTab('skills')}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              className={`min-h-[38px] rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                 tab === 'skills'
                   ? 'bg-amber-500 text-stone-950'
                   : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
@@ -65,8 +77,9 @@ export const JournalModal: React.FC<JournalModalProps> = ({
               </span>
             </button>
             <button
+              type="button"
               onClick={() => setTab('finds')}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+              className={`min-h-[38px] rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
                 tab === 'finds'
                   ? 'bg-amber-500 text-stone-950'
                   : 'bg-stone-800 text-stone-300 hover:bg-stone-700'
@@ -79,8 +92,10 @@ export const JournalModal: React.FC<JournalModalProps> = ({
             </button>
 
             <button
+              type="button"
               onClick={onClose}
-              className="ml-2 rounded-lg p-2 text-stone-400 transition hover:bg-stone-800 hover:text-white"
+              aria-label="Close Harvester Field Journal"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-stone-400 transition hover:bg-stone-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               <X className="h-5 w-5" />
             </button>
@@ -88,7 +103,7 @@ export const JournalModal: React.FC<JournalModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="touch-pan-y flex-1 overflow-y-auto p-4 sm:p-6">
           {tab === 'skills' ? (
             <div>
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-800 bg-stone-900/60 px-4 py-3">

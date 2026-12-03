@@ -27,37 +27,59 @@ export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
   onBuyRobotUpgrade,
 }) => {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-stone-950/95 shadow-2xl">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="supply-terminal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-2 backdrop-blur-sm sm:p-4"
+    >
+      <div className="flex max-h-[88dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-stone-950/95 shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-stone-800 bg-stone-900/80 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 bg-stone-900/80 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-400">
               <ShoppingBag className="h-5 w-5" />
             </div>
-            <div>
-              <h2 className="text-lg font-bold tracking-tight text-stone-100">
+            <div className="min-w-0">
+              <h2
+                id="supply-terminal-title"
+                className="text-base font-bold tracking-tight text-stone-100 sm:text-lg"
+              >
                 Farm Supply Terminal
               </h2>
               <p className="text-xs text-stone-400">
                 Field {stats.currentFieldLevel}/{stats.totalFieldLevels} • Auto-unlocks outer field
-                on clear (${stats.fieldUnlockCost}) • Press{' '}
-                <kbd className="rounded bg-stone-800 px-1.5 py-0.5 text-stone-200">Esc</kbd> or{' '}
-                <kbd className="rounded bg-stone-800 px-1.5 py-0.5 text-stone-200">B</kbd> to close
+                on clear (${stats.fieldUnlockCost})
+                {!stats.isTouchDevice && (
+                  <>
+                    {' '}
+                    • Press{' '}
+                    <kbd className="rounded bg-stone-800 px-1.5 py-0.5 text-stone-200">Esc</kbd> or{' '}
+                    <kbd className="rounded bg-stone-800 px-1.5 py-0.5 text-stone-200">B</kbd> to
+                    close
+                  </>
+                )}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-right">
+          <div className="ml-auto flex items-center gap-3 sm:gap-4">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-right sm:px-4">
               <div className="text-[10px] font-medium uppercase tracking-wider text-emerald-300">
                 Available Cash
               </div>
-              <div className="text-lg font-bold text-emerald-400">${stats.cash.toFixed(2)}</div>
+              <div className="text-base font-bold text-emerald-400 sm:text-lg">
+                ${stats.cash.toFixed(2)}
+              </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="rounded-lg p-2 text-stone-400 transition hover:bg-stone-800 hover:text-white"
+              aria-label="Close Farm Supply Terminal"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-stone-400 transition hover:bg-stone-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
             >
               <X className="h-5 w-5" />
             </button>
@@ -65,7 +87,7 @@ export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
         </div>
 
         {/* Live Stats Strip */}
-        <div className="grid grid-cols-2 gap-2 border-b border-stone-800/80 bg-stone-900/40 px-6 py-2.5 text-xs sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 border-b border-stone-800/80 bg-stone-900/40 px-4 py-2.5 text-xs sm:grid-cols-4 sm:px-6">
           <div className="text-stone-400">
             Cut Rate:{' '}
             <span className="font-semibold text-amber-300">
@@ -93,7 +115,7 @@ export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
         </div>
 
         {/* Body */}
-        <div className="grid flex-1 grid-cols-1 gap-6 overflow-y-auto p-6 lg:grid-cols-2">
+        <div className="touch-pan-y grid flex-1 grid-cols-1 gap-6 overflow-y-auto p-4 sm:p-6 lg:grid-cols-2">
           {/* Tools Column */}
           <div>
             <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">

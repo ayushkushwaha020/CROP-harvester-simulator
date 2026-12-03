@@ -1,11 +1,13 @@
 import {
   RelicDef,
   RobotUpgradeDef,
+  RobotUpgradeId,
   SkillBranch,
   SkillDef,
   ToolDef,
   ToolId,
   UpgradeDef,
+  UpgradeId,
 } from '../types/game';
 
 export const TOTAL_FIELD_LEVELS = 20; // >= 18 progressive levels
@@ -496,6 +498,31 @@ export const BRANCH_META: Record<
   },
 };
 
+export const UPGRADE_MAP: Record<UpgradeId, UpgradeDef> = UPGRADES.reduce(
+  (acc, u) => {
+    acc[u.id] = u;
+    return acc;
+  },
+  {} as Record<UpgradeId, UpgradeDef>,
+);
+
+export const ROBOT_UPGRADE_MAP: Record<RobotUpgradeId, RobotUpgradeDef> = ROBOT_UPGRADES.reduce(
+  (acc, u) => {
+    acc[u.id] = u;
+    return acc;
+  },
+  {} as Record<RobotUpgradeId, RobotUpgradeDef>,
+);
+
+export const SKILL_MAP: Record<string, SkillDef> = SKILLS.reduce(
+  (acc, s) => {
+    acc[s.id] = s;
+    return acc;
+  },
+  {} as Record<string, SkillDef>,
+);
+
 export function xpNeededForLevel(level: number): number {
-  return Math.round(40 * Math.pow(1.38, level - 1));
+  const safeLevel = Number.isFinite(level) ? Math.max(1, Math.min(200, Math.floor(level))) : 1;
+  return Math.round(40 * Math.pow(1.38, safeLevel - 1));
 }

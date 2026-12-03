@@ -29,6 +29,7 @@ const INITIAL_STATS: GameStatsSnapshot = {
   renderedFieldLevels: [1, 2],
   fieldUnlockCost: 250,
   pendingOuterUnlock: false,
+  allFieldsCleared: false,
   level: 1,
   xp: 0,
   xpToNext: 40,
@@ -53,7 +54,8 @@ const INITIAL_STATS: GameStatsSnapshot = {
   isPlaying: false,
   isTouchDevice:
     typeof window !== 'undefined' &&
-    ('ontouchstart' in window || navigator.maxTouchPoints > 0),
+    (window.matchMedia?.('(pointer: coarse)').matches ||
+      ('ontouchstart' in window && window.innerWidth < 1024)),
   povMode: 'third',
   effectiveKgPerSec: 0.95,
   effectiveRadius: 0.85,
@@ -83,6 +85,19 @@ export function App() {
   const [hudScale, setHudScale] = useState<number>(readInitialHudScale);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [contextLost, setContextLost] = useState(false);
+
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
+  const fullscreenSupported =
+    typeof document !== 'undefined' &&
+    !isStandalone &&
+    Boolean(
+      document.fullscreenEnabled ||
+        (document as Document & { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled,
+    );
 
   const pushToast = (toast: Omit<ToastItem, 'id'>) => {
     const id = toastIdRef.current++;
@@ -101,6 +116,7 @@ export function App() {
         onOpenModal: (next) => {
           setModal((prev) => (prev === next ? null : next));
         },
+        onContextLostChange: setContextLost,
       });
       sceneRef.current = game;
       return () => {
@@ -116,6 +132,10 @@ export function App() {
       return undefined;
     }
   }, []);
+
+  useEffect(() => {
+    sceneRef.current?.setModalOpen(modal !== null);
+  }, [modal]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -196,17 +216,36 @@ export function App() {
   };
 
   return (
-    <main className="relative h-[100dvh] w-screen overflow-hidden touch-none bg-stone-950">
-      <div ref={mountRef} className="h-full w-full" aria-label="3D Cornfield Viewport" />
+    <main className="relative h-[100dvh] w-screen overflow-hidden bg-stone-950">
+      <div ref={mountRef} className="h-full w-full touch-none" aria-label="3D Cornfield Viewport" />
 
       {webglError && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950 p-6 text-center">
           <div className="max-w-sm rounded-2xl border border-rose-500/40 bg-stone-900 p-6">
             <h1 className="text-lg font-bold text-rose-300">3D Graphics Unavailable</h1>
             <p className="mt-2 text-xs text-stone-300">
-              Your mobile browser could not initialize WebGL ({webglError}). Try enabling hardware
+              Your browser could not initialize WebGL ({webglError}). Try enabling hardware
               acceleration or opening in Chrome / Safari.
             </p>
+          </div>
+        </div>
+      )}
+
+      {contextLost && !webglError && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/90 p-6 text-center backdrop-blur-sm">
+          <div className="max-w-sm rounded-2xl border border-amber-500/40 bg-stone-900 p-6 shadow-2xl">
+            <h2 className="text-base font-bold text-amber-300">3D Graphics Paused</h2>
+            <p className="mt-2 text-xs text-stone-300">
+              Your device temporarily paused WebGL graphics (e.g. after switching apps). Progress is
+              saved automatically.
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-stone-950 hover:bg-amber-400"
+            >
+              Restore View
+            </button>
           </div>
         </div>
       )}
@@ -227,9 +266,10 @@ export function App() {
         stats={stats}
         muted={muted}
         isFullscreen={isFullscreen}
+        fullscreenSupported={fullscreenSupported}
         hudScale={hudScale}
         modalOpen={modal !== null}
-        onEnterField={() => sceneRef.current?.requestPointerLock()}
+        onEnterField={() => sceneRef.current?.requestPointerLock(stats.isTouchDevice)}
         onExitPlay={() => sceneRef.current?.exitPointerLock()}
         onOpenShop={() => {
           sceneRef.current?.exitPointerLock();

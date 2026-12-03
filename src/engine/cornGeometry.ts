@@ -188,13 +188,14 @@ function mergeGeometriesSimple(geos: THREE.BufferGeometry[]): THREE.BufferGeomet
 }
 
 /**
- * Ultra-fast GPU wind & player-parting shader (zero matrix inversions!).
- * Applies world-space offset directly after instanceMatrix in project_vertex.
+ * Fast GPU wind & player-parting shader in begin_vertex (zero matrix inversions!).
+ * Applying offset in transformed space preserves shadow maps and skips stubble shear.
  */
 export function injectCornWindShader(
-  material: THREE.MeshStandardMaterial,
+  material: THREE.Material,
   uniforms: CornWindUniforms,
 ) {
+  material.customProgramCacheKey = () => 'corn-wind-v2';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uPlayerPos = uniforms.uPlayerPos;
@@ -207,26 +208,29 @@ export function injectCornWindShader(
         uniform vec3 uPlayerPos;`,
       )
       .replace(
-        '#include <project_vertex>',
-        `vec4 mvPosition = vec4( transformed, 1.0 );
+        '#include <begin_vertex>',
+        `vec3 transformed = vec3( position );
         #ifdef USE_INSTANCING
-          mvPosition = instanceMatrix * mvPosition;
-          if (length(instanceMatrix[0].xyz) > 0.002) {
+          float scaleX = length(instanceMatrix[0].xyz);
+          float scaleY = length(instanceMatrix[1].xyz);
+          float alive = smoothstep(0.18, 0.38, scaleY);
+          if (scaleX > 0.002 && alive > 0.001) {
             vec3 instCenter = instanceMatrix[3].xyz;
             float bend = clamp(position.y, 0.0, 1.2);
-            bend = bend * bend;
+            bend = bend * bend * alive;
             float gust = sin(uTime * 1.8 + instCenter.x * 0.25 + instCenter.z * 0.2) * 0.08;
             vec2 away = instCenter.xz - uPlayerPos.xz;
             float distSq = dot(away, away);
             vec2 push = (distSq < 2.25 && distSq > 0.001)
               ? normalize(away) * (1.5 - sqrt(distSq)) * 0.32
               : vec2(0.0);
-            mvPosition.x += (0.84 * gust + push.x) * bend;
-            mvPosition.z += (0.54 * gust + push.y) * bend;
+            vec3 worldOffset = vec3(0.84 * gust + push.x, 0.0, 0.54 * gust + push.y) * bend;
+            vec3 axisX = instanceMatrix[0].xyz;
+            vec3 axisZ = instanceMatrix[2].xyz;
+            transformed.x += dot(worldOffset, axisX) / max(0.0001, dot(axisX, axisX));
+            transformed.z += dot(worldOffset, axisZ) / max(0.0001, dot(axisZ, axisZ));
           }
-        #endif
-        mvPosition = modelViewMatrix * mvPosition;
-        gl_Position = projectionMatrix * mvPosition;`,
+        #endif`,
       );
   };
 }

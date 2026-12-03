@@ -2,9 +2,13 @@ import * as THREE from 'three';
 import { soundEngine } from '../audio/soundEngine';
 import {
   FIELD_UNLOCK_COST,
+  getUpgradeCost,
   ROBOT_PURCHASE_COST,
+  ROBOT_UPGRADE_MAP,
+  SKILL_MAP,
   TOOL_MAP,
   TOTAL_FIELD_LEVELS,
+  UPGRADE_MAP,
   xpNeededForLevel,
 } from '../data/gameData';
 import { CharacterRig } from './CharacterRig';
@@ -24,7 +28,7 @@ import {
   CornWindUniforms,
   injectCornWindShader,
 } from './cornGeometry';
-import { DeliveryRobot } from './DeliveryRobot';
+import { DeliveryRobot, RobotState } from './DeliveryRobot';
 import { AnimatedFarmProps, buildFarmsteadAndLandscape } from './farmsteadProps';
 import {
   createCornCobTexture,
@@ -45,12 +49,14 @@ import {
 } from '../types/game';
 
 export interface SaveState {
+  version?: number;
   cash: number;
   totalEarned: number;
   totalKgSold: number;
   bagKg: number;
   currentFieldLevel: number;
   pendingOuterUnlock: boolean;
+  allFieldsCleared?: boolean;
   level: number;
   xp: number;
   skillPoints: number;
@@ -60,8 +66,13 @@ export interface SaveState {
   hasRobot: boolean;
   robotUpgrades: Record<RobotUpgradeId, number>;
   robotShopDeliveries: number;
+  robotState?: RobotState;
+  robotCarryKg?: number;
+  robotTripsInCycle?: number;
+  robotCarriedInCycleKg?: number;
   skills: Record<string, number>;
   foundRelicIds: string[];
+  revealedRelicIds?: string[];
   levelBiomass: Record<number, number[]>;
 }
 
@@ -85,6 +96,23 @@ interface RenderedLevelSlot {
 
 const SAVE_KEY = 'every_last_grain_multilevel_v1';
 
+function disposeObjectTree(root: THREE.Object3D) {
+  const geos = new Set<THREE.BufferGeometry>();
+  const mats = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
+      if (obj.geometry) geos.add(obj.geometry);
+      if (Array.isArray(obj.material)) {
+        obj.material.forEach((m) => mats.add(m));
+      } else if (obj.material) {
+        mats.add(obj.material);
+      }
+    }
+  });
+  geos.forEach((g) => g.dispose());
+  mats.forEach((m) => m.dispose());
+}
+
 export class CornfieldScene {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -94,9 +122,8 @@ export class CornfieldScene {
   private clock = new THREE.Clock();
   private readonly isTouchDevice =
     typeof window !== 'undefined' &&
-    ('ontouchstart' in window ||
-      navigator.maxTouchPoints > 0 ||
-      window.matchMedia?.('(pointer: coarse)').matches);
+    (window.matchMedia?.('(pointer: coarse)').matches ||
+      ('ontouchstart' in window && window.innerWidth < 1024));
   private readonly isLowPowerMobile =
     typeof window !== 'undefined' && (window.innerWidth < 768 || this.isTouchDevice);
 
@@ -104,21 +131,29 @@ export class CornfieldScene {
   private field: MultiLevelCornfield;
   private currentFieldLevel = 1;
   private pendingOuterUnlock = false;
+  private allFieldsCleared = false;
   private relics: RelicInstance[] = [];
   private relicMeshes: Map<string, { group: THREE.Group; beacon: THREE.Mesh }> = new Map();
   private farmProps!: AnimatedFarmProps;
   private fenceGroup = new THREE.Group();
   private lotMesh!: THREE.Mesh;
+  private outerPlaneMesh!: THREE.Mesh;
+  private skyMesh!: THREE.Mesh;
+  private sunLight!: THREE.DirectionalLight;
+  private envRT: THREE.WebGLRenderTarget | null = null;
   private soilMap!: THREE.CanvasTexture;
   private soilBump!: THREE.CanvasTexture;
+  private meadowMap!: THREE.CanvasTexture;
+  private pollenTexture!: THREE.CanvasTexture;
+  private cornTextures: THREE.Texture[] = [];
 
   // Shared Corn Geometries & Materials + Strictly-3-Level Render Window
   private stalkGeo!: THREE.BufferGeometry;
-  private stalkMat!: THREE.MeshStandardMaterial;
+  private stalkMat!: THREE.MeshLambertMaterial;
   private leafGeo!: THREE.BufferGeometry;
-  private leafMat!: THREE.MeshStandardMaterial;
+  private leafMat!: THREE.MeshLambertMaterial;
   private cobGeo!: THREE.BufferGeometry;
-  private cobMat!: THREE.MeshStandardMaterial;
+  private cobMat!: THREE.MeshLambertMaterial;
   private renderedLevelMeshes: Map<number, RenderedLevelSlot> = new Map();
 
   private windUniforms: CornWindUniforms = {
@@ -126,6 +161,18 @@ export class CornfieldScene {
     uPlayerPos: { value: new THREE.Vector3() },
   };
   private dummy = new THREE.Object3D();
+
+  // Pre-allocated scratch objects to eliminate per-frame GC allocations
+  private readonly _fwd = new THREE.Vector3();
+  private readonly _right = new THREE.Vector3();
+  private readonly _move = new THREE.Vector3();
+  private readonly _desiredPos = new THREE.Vector3();
+  private readonly _desiredLook = new THREE.Vector3();
+  private readonly _rayHit = new THREE.Vector3();
+  private readonly _centerNdc = new THREE.Vector2(0, 0);
+  private readonly _dirXZ = new THREE.Vector2();
+  private readonly _toolRestPos = new THREE.Vector3();
+  private readonly _particleColor = new THREE.Color();
 
   // Ambient pollen motes
   private pollenPoints!: THREE.Points;
@@ -143,6 +190,8 @@ export class CornfieldScene {
   private keys = new Set<string>();
   private pointerLocked = false;
   private touchPlayActive = false;
+  private modalOpen = false;
+  private contextLost = false;
   private touchMoveX = 0;
   private touchMoveY = 0;
   private touchHarvesting = false;
@@ -171,6 +220,7 @@ export class CornfieldScene {
   private toolSwingPhase = 0;
 
   private particles: ChaffParticle[] = [];
+  private particlesWasActive = false;
   private particleMesh!: THREE.InstancedMesh;
   private readonly MAX_PARTICLES = 240;
 
@@ -208,12 +258,46 @@ export class CornfieldScene {
   private uiSyncTimer = 0;
   private relicCheckTimer = 0;
   private pollenTimer = 0;
+  private mobileFrameAccum = 0;
   private clearedPctCache = 0;
+  private lastEmittedActive = false;
+  private povToastShown = false;
+  private lastQuotaToastAt = 0;
+  private resizeObserver: ResizeObserver | null = null;
+
+  // Bound robot callbacks (zero per-frame closure allocations)
+  private readonly robotOnPickup = (requestedKg: number) => {
+    const take = Math.min(this.bagKg, requestedKg);
+    this.bagKg = Math.max(0, this.bagKg - take);
+    return take;
+  };
+  private readonly robotOnDeliver = (deliveredKg: number) => {
+    const earned = deliveredKg * this.getEffectivePricePerKg();
+    this.cash += earned;
+    this.totalEarned += earned;
+    this.totalKgSold += deliveredKg;
+    this.grantXp(deliveredKg * 3.5);
+    soundEngine.playSell();
+    this.checkAndTriggerAutoFieldUnlock();
+  };
+  private readonly robotOnShopReturn = () => {
+    const bonus = Math.round(12 * (1 + (this.robotUpgrades.robotReturn || 0) * 0.15));
+    this.cash += bonus;
+    this.totalEarned += bonus;
+    soundEngine.playUpgrade();
+    this.onToast({
+      title: 'Robot Returned Completed Item to Shop',
+      subtitle: `2-trip full sack cycle finished • +$${bonus} shop bonus`,
+      tone: 'cyan',
+    });
+    this.checkAndTriggerAutoFieldUnlock();
+  };
 
   // Callbacks to React UI
   private onStatsUpdate: (stats: GameStatsSnapshot) => void;
   private onToast: (toast: Omit<ToastItem, 'id'>) => void;
   private onOpenModal: (modal: 'shop' | 'journal' | null) => void;
+  private onContextLostChange?: (lost: boolean) => void;
 
   constructor(
     container: HTMLElement,
@@ -221,42 +305,49 @@ export class CornfieldScene {
       onStatsUpdate: (stats: GameStatsSnapshot) => void;
       onToast: (toast: Omit<ToastItem, 'id'>) => void;
       onOpenModal: (modal: 'shop' | 'journal' | null) => void;
+      onContextLostChange?: (lost: boolean) => void;
     },
   ) {
     this.container = container;
     this.onStatsUpdate = callbacks.onStatsUpdate;
     this.onToast = callbacks.onToast;
     this.onOpenModal = callbacks.onOpenModal;
+    this.onContextLostChange = callbacks.onContextLostChange;
 
     const saved = this.loadSave();
+    let revealedIds: string[] = [];
     if (saved) {
       this.cash = saved.cash;
       this.totalEarned = saved.totalEarned;
       this.totalKgSold = saved.totalKgSold;
       this.bagKg = saved.bagKg;
-      this.currentFieldLevel = Math.max(1, Math.min(TOTAL_FIELD_LEVELS, saved.currentFieldLevel || 1));
-      this.pendingOuterUnlock = Boolean(saved.pendingOuterUnlock);
+      this.currentFieldLevel = saved.currentFieldLevel;
+      this.pendingOuterUnlock = saved.pendingOuterUnlock;
+      this.allFieldsCleared = Boolean(saved.allFieldsCleared);
       this.level = saved.level;
       this.xp = saved.xp;
       this.skillPoints = saved.skillPoints;
       this.equippedTool = saved.equippedTool;
       this.unlockedTools = new Set(saved.unlockedTools);
       this.upgrades = saved.upgrades;
-      this.hasRobot = Boolean(saved.hasRobot);
-      this.robotUpgrades = saved.robotUpgrades || {
-        robotSpeed: 0,
-        robotCapacity: 0,
-        robotReturn: 0,
-      };
-      this.robot.shopDeliveries = saved.robotShopDeliveries || 0;
+      this.hasRobot = saved.hasRobot;
+      this.robotUpgrades = saved.robotUpgrades;
+      this.robot.restoreState(
+        saved.robotState || 'idle',
+        saved.robotCarryKg || 0,
+        saved.robotTripsInCycle || 0,
+        saved.robotShopDeliveries || 0,
+        saved.robotCarriedInCycleKg || 0,
+      );
       this.skills = saved.skills;
       this.foundRelicIds = new Set(saved.foundRelicIds);
+      revealedIds = saved.revealedRelicIds || [];
       this.field = new MultiLevelCornfield(saved.levelBiomass);
     } else {
       this.field = new MultiLevelCornfield();
     }
 
-    this.relics = generateRelics(Array.from(this.foundRelicIds));
+    this.relics = generateRelics(Array.from(this.foundRelicIds), revealedIds, this.field);
     this.clearedPctCache = this.field.getLevelClearedPercentage(this.currentFieldLevel);
 
     const viewW = container.clientWidth || window.innerWidth || 360;
@@ -307,13 +398,131 @@ export class CornfieldScene {
     this.animate();
   }
 
+  private sanitizeFinite(val: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+    return Math.max(min, Math.min(max, val));
+  }
+
   private loadSave(): SaveState | null {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
-      const parsed = JSON.parse(raw) as SaveState;
-      if (!parsed || typeof parsed.cash !== 'number') return null;
-      return parsed;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+
+      const equippedCandidate = parsed.equippedTool;
+      const equippedTool: ToolId =
+        typeof equippedCandidate === 'string' &&
+        Object.prototype.hasOwnProperty.call(TOOL_MAP, equippedCandidate)
+          ? (equippedCandidate as ToolId)
+          : 'husker';
+
+      const unlockedRaw = Array.isArray(parsed.unlockedTools) ? parsed.unlockedTools : [];
+      const unlockedSet = new Set<ToolId>(['husker']);
+      for (const item of unlockedRaw) {
+        if (typeof item === 'string' && Object.prototype.hasOwnProperty.call(TOOL_MAP, item)) {
+          unlockedSet.add(item as ToolId);
+        }
+      }
+      unlockedSet.add(equippedTool);
+
+      const upgrades: Record<UpgradeId, number> = {
+        bag: 0,
+        motor: 0,
+        nozzle: 0,
+        contract: 0,
+        boots: 0,
+      };
+      if (parsed.upgrades && typeof parsed.upgrades === 'object') {
+        const rawUpg = parsed.upgrades as Record<string, unknown>;
+        for (const id of Object.keys(upgrades) as UpgradeId[]) {
+          const def = UPGRADE_MAP[id];
+          upgrades[id] = Math.floor(this.sanitizeFinite(rawUpg[id], 0, 0, def.maxLevel));
+        }
+      }
+
+      const robotUpgrades: Record<RobotUpgradeId, number> = {
+        robotSpeed: 0,
+        robotCapacity: 0,
+        robotReturn: 0,
+      };
+      if (parsed.robotUpgrades && typeof parsed.robotUpgrades === 'object') {
+        const rawRUpg = parsed.robotUpgrades as Record<string, unknown>;
+        for (const id of Object.keys(robotUpgrades) as RobotUpgradeId[]) {
+          const def = ROBOT_UPGRADE_MAP[id];
+          robotUpgrades[id] = Math.floor(this.sanitizeFinite(rawRUpg[id], 0, 0, def.maxLevel));
+        }
+      }
+
+      const skills: Record<string, number> = {};
+      if (parsed.skills && typeof parsed.skills === 'object') {
+        const rawSkills = parsed.skills as Record<string, unknown>;
+        for (const id of Object.keys(SKILL_MAP)) {
+          if (Object.prototype.hasOwnProperty.call(rawSkills, id)) {
+            const rank = Math.floor(this.sanitizeFinite(rawSkills[id], 0, 0, SKILL_MAP[id].maxRank));
+            if (rank > 0) skills[id] = rank;
+          }
+        }
+      }
+
+      const foundRelicIds = Array.isArray(parsed.foundRelicIds)
+        ? parsed.foundRelicIds.filter((v): v is string => typeof v === 'string')
+        : [];
+      const revealedRelicIds = Array.isArray(parsed.revealedRelicIds)
+        ? parsed.revealedRelicIds.filter((v): v is string => typeof v === 'string')
+        : [];
+
+      const rawRobotState = parsed.robotState;
+      const robotState: RobotState =
+        rawRobotState === 'idle' ||
+        rawRobotState === 'to_player' ||
+        rawRobotState === 'to_hopper' ||
+        rawRobotState === 'returning_shop'
+          ? rawRobotState
+          : 'idle';
+
+      const levelBiomass: Record<number, number[]> = {};
+      if (parsed.levelBiomass && typeof parsed.levelBiomass === 'object') {
+        const rawBio = parsed.levelBiomass as Record<string, unknown>;
+        for (let lvl = 1; lvl <= TOTAL_FIELD_LEVELS; lvl++) {
+          const arr = rawBio[String(lvl)];
+          if (Array.isArray(arr)) {
+            levelBiomass[lvl] = arr.map((v) =>
+              typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 1,
+            );
+          }
+        }
+      }
+
+      return {
+        version: 1,
+        cash: this.sanitizeFinite(parsed.cash, 0, 0, 1e12),
+        totalEarned: this.sanitizeFinite(parsed.totalEarned, 0, 0, 1e12),
+        totalKgSold: this.sanitizeFinite(parsed.totalKgSold, 0, 0, 1e12),
+        bagKg: this.sanitizeFinite(parsed.bagKg, 0, 0, 1e9),
+        currentFieldLevel: Math.floor(
+          this.sanitizeFinite(parsed.currentFieldLevel, 1, 1, TOTAL_FIELD_LEVELS),
+        ),
+        pendingOuterUnlock: Boolean(parsed.pendingOuterUnlock),
+        allFieldsCleared: Boolean(parsed.allFieldsCleared),
+        level: Math.floor(this.sanitizeFinite(parsed.level, 1, 1, 200)),
+        xp: this.sanitizeFinite(parsed.xp, 0, 0, 1e9),
+        skillPoints: Math.floor(this.sanitizeFinite(parsed.skillPoints, 0, 0, 1000)),
+        equippedTool,
+        unlockedTools: Array.from(unlockedSet),
+        upgrades,
+        hasRobot: Boolean(parsed.hasRobot),
+        robotUpgrades,
+        robotShopDeliveries: Math.floor(this.sanitizeFinite(parsed.robotShopDeliveries, 0, 0, 1e6)),
+        robotState,
+        robotCarryKg: this.sanitizeFinite(parsed.robotCarryKg, 0, 0, 1e6),
+        robotTripsInCycle: Math.floor(this.sanitizeFinite(parsed.robotTripsInCycle, 0, 0, 2)),
+        robotCarriedInCycleKg: this.sanitizeFinite(parsed.robotCarriedInCycleKg, 0, 0, 1e6),
+        skills,
+        foundRelicIds,
+        revealedRelicIds,
+        levelBiomass,
+      };
     } catch {
       return null;
     }
@@ -323,17 +532,27 @@ export class CornfieldScene {
     try {
       const levelBiomass: Record<number, number[]> = {};
       for (const [lvl, data] of this.field.levels.entries()) {
-        levelBiomass[lvl] = Array.from(data.biomass);
+        const rounded = new Array<number>(data.biomass.length);
+        for (let i = 0; i < data.biomass.length; i++) {
+          rounded[i] = Math.round(data.biomass[i] * 1000) / 1000;
+        }
+        levelBiomass[lvl] = rounded;
       }
+      const revealedRelicIds = this.relics
+        .filter((r) => r.revealed && !r.collected)
+        .map((r) => r.def.id);
+
       const state: SaveState = {
-        cash: this.cash,
-        totalEarned: this.totalEarned,
-        totalKgSold: this.totalKgSold,
-        bagKg: this.bagKg,
+        version: 1,
+        cash: Math.round(this.cash * 100) / 100,
+        totalEarned: Math.round(this.totalEarned * 100) / 100,
+        totalKgSold: Math.round(this.totalKgSold * 1000) / 1000,
+        bagKg: Math.round(this.bagKg * 1000) / 1000,
         currentFieldLevel: this.currentFieldLevel,
         pendingOuterUnlock: this.pendingOuterUnlock,
+        allFieldsCleared: this.allFieldsCleared,
         level: this.level,
-        xp: this.xp,
+        xp: Math.round(this.xp * 100) / 100,
         skillPoints: this.skillPoints,
         equippedTool: this.equippedTool,
         unlockedTools: Array.from(this.unlockedTools),
@@ -341,24 +560,42 @@ export class CornfieldScene {
         hasRobot: this.hasRobot,
         robotUpgrades: { ...this.robotUpgrades },
         robotShopDeliveries: this.robot.shopDeliveries,
+        robotState: this.robot.state,
+        robotCarryKg: Math.round(this.robot.carryKg * 1000) / 1000,
+        robotTripsInCycle: this.robot.tripsInCycle,
+        robotCarriedInCycleKg: Math.round(this.robot.getCarriedInCycleKg() * 1000) / 1000,
         skills: { ...this.skills },
         foundRelicIds: Array.from(this.foundRelicIds),
+        revealedRelicIds,
         levelBiomass,
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(state));
     } catch {
-      // ignore quota errors
+      const now = performance.now();
+      if (now - this.lastQuotaToastAt > 30000) {
+        this.lastQuotaToastAt = now;
+        this.onToast({
+          title: 'Auto-Save Skipped',
+          subtitle: 'Browser storage is unavailable or full.',
+          tone: 'rose',
+        });
+      }
     }
   }
 
   public resetSave() {
-    localStorage.removeItem(SAVE_KEY);
+    try {
+      localStorage.removeItem(SAVE_KEY);
+    } catch {
+      // ignore restricted storage contexts
+    }
     this.cash = 0;
     this.totalEarned = 0;
     this.totalKgSold = 0;
     this.bagKg = 0;
     this.currentFieldLevel = 1;
     this.pendingOuterUnlock = false;
+    this.allFieldsCleared = false;
     this.level = 1;
     this.xp = 0;
     this.skillPoints = 0;
@@ -372,17 +609,31 @@ export class CornfieldScene {
     this.foundRelicIds = new Set();
     this.frenzyActive = 0;
     this.frenzyCooldown = 0;
+    this.baronAccumulator = 0;
+    this.verticalVel = 0;
+    this.grounded = true;
+    this.keys.clear();
+    this.isDiggingInput = false;
+    this.touchHarvesting = false;
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.particles.length = 0;
+    this.particlesWasActive = true;
     this.field = new MultiLevelCornfield();
-    this.relics = generateRelics([]);
+    this.relics = generateRelics([], [], this.field);
     this.clearedPctCache = 0;
 
     this.playerPos.set(HOPPER_POS.x + 3.2, 1.65, HOPPER_POS.z + 3.2);
+    this.camPosSmooth.set(HOPPER_POS.x + 5.8, 3.6, HOPPER_POS.z + 5.8);
+    this.camLookSmooth.set(HOPPER_POS.x + 3.2, 1.3, HOPPER_POS.z + 3.2);
     this.yaw = -Math.PI * 0.75;
     this.pitch = -0.1;
 
     for (const { group, beacon } of this.relicMeshes.values()) {
       this.scene.remove(group);
       this.scene.remove(beacon);
+      disposeObjectTree(group);
+      disposeObjectTree(beacon);
     }
     this.relicMeshes.clear();
     this.buildRelicMeshes();
@@ -447,7 +698,8 @@ export class CornfieldScene {
         }
       `,
     });
-    this.scene.add(new THREE.Mesh(skyGeo, skyMat));
+    this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(this.skyMesh);
 
     const hemi = new THREE.HemisphereLight(0xfff1c4, 0x43301c, 1.05);
     this.scene.add(hemi);
@@ -459,13 +711,15 @@ export class CornfieldScene {
     sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.near = 10;
     sun.shadow.camera.far = 160;
-    const d = 42;
+    const d = this.isLowPowerMobile ? 24 : 32;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     sun.shadow.bias = -0.0004;
     this.scene.add(sun);
+    this.scene.add(sun.target);
+    this.sunLight = sun;
 
     const bounce = new THREE.DirectionalLight(0x9ec5e8, 0.45);
     bounce.position.set(-40, 18, -35);
@@ -489,39 +743,44 @@ export class CornfieldScene {
       }),
     );
     envScene.add(envSky);
-    const envRT = pmrem.fromScene(envScene, 0.04);
-    this.scene.environment = envRT.texture;
+    this.envRT = pmrem.fromScene(envScene, 0.04);
+    this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = 0.72;
+    envSky.geometry.dispose();
+    (envSky.material as THREE.Material).dispose();
     pmrem.dispose();
   }
 
   private buildGroundAndFence() {
     const { map, bumpMap } = createSoilTextures();
+    const maxAniso = Math.min(
+      this.isLowPowerMobile ? 2 : 4,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
+    map.anisotropy = maxAniso;
+    bumpMap.anisotropy = maxAniso;
     this.soilMap = map;
     this.soilBump = bumpMap;
-    const meadowMap = createMeadowTexture();
+    this.meadowMap = createMeadowTexture();
+    this.meadowMap.anisotropy = maxAniso;
 
     const lotGeo = new THREE.PlaneGeometry(1, 1);
     lotGeo.rotateX(-Math.PI / 2);
-    const lotMat = new THREE.MeshStandardMaterial({
+    const lotMat = new THREE.MeshLambertMaterial({
       map: this.soilMap,
-      bumpMap: this.soilBump,
-      bumpScale: 0.08,
-      roughness: 0.92,
-      metalness: 0.02,
     });
     this.lotMesh = new THREE.Mesh(lotGeo, lotMat);
     this.lotMesh.receiveShadow = true;
     this.scene.add(this.lotMesh);
 
-    const outerPlane = new THREE.Mesh(
+    this.outerPlaneMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(800, 800),
-      new THREE.MeshStandardMaterial({ map: meadowMap, roughness: 0.95 }),
+      new THREE.MeshLambertMaterial({ map: this.meadowMap }),
     );
-    outerPlane.rotation.x = -Math.PI / 2;
-    outerPlane.position.y = -0.04;
-    outerPlane.receiveShadow = true;
-    this.scene.add(outerPlane);
+    this.outerPlaneMesh.rotation.x = -Math.PI / 2;
+    this.outerPlaneMesh.position.y = -0.04;
+    this.outerPlaneMesh.receiveShadow = true;
+    this.scene.add(this.outerPlaneMesh);
 
     this.scene.add(this.fenceGroup);
   }
@@ -533,36 +792,48 @@ export class CornfieldScene {
     this.soilMap.repeat.set(soilSize / 6, soilSize / 6);
     this.soilBump.repeat.set(soilSize / 6, soilSize / 6);
 
+    disposeObjectTree(this.fenceGroup);
     while (this.fenceGroup.children.length > 0) {
       this.fenceGroup.remove(this.fenceGroup.children[0]);
     }
 
     const half = getLevelBounds(this.currentFieldLevel).outerHalf;
     const fullLen = half * 2 + 1;
-    const postMat = new THREE.MeshStandardMaterial({ color: 0x5c3e28, roughness: 0.92 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x765238, roughness: 0.88 });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0x3f2a1a, roughness: 0.9 });
+    const postMat = new THREE.MeshLambertMaterial({ color: 0x5c3e28 });
+    const railMat = new THREE.MeshLambertMaterial({ color: 0x765238 });
+    const capMat = new THREE.MeshLambertMaterial({ color: 0x3f2a1a });
     const postGeo = new THREE.BoxGeometry(0.2, 1.38, 0.2);
     const capGeo = new THREE.BoxGeometry(0.25, 0.08, 0.25);
 
     const step = 4;
+    const coords: [number, number][] = [];
     for (let p = -half; p <= half; p += step) {
-      const coords: [number, number][] = [
-        [p, -half - 0.5],
-        [p, half + 0.5],
-        [-half - 0.5, p],
-        [half + 0.5, p],
-      ];
-      for (const [fx, fz] of coords) {
-        const post = new THREE.Mesh(postGeo, postMat);
-        post.position.set(fx, 0.66, fz);
-        post.castShadow = true;
-        post.receiveShadow = true;
-        const cap = new THREE.Mesh(capGeo, capMat);
-        cap.position.set(fx, 1.36, fz);
-        this.fenceGroup.add(post, cap);
-      }
+      coords.push([p, -half - 0.5], [p, half + 0.5], [-half - 0.5, p], [half + 0.5, p]);
     }
+
+    const postMesh = new THREE.InstancedMesh(postGeo, postMat, coords.length);
+    postMesh.castShadow = !this.isLowPowerMobile;
+    postMesh.receiveShadow = true;
+    postMesh.frustumCulled = false;
+
+    const capMesh = new THREE.InstancedMesh(capGeo, capMat, coords.length);
+    capMesh.frustumCulled = false;
+
+    this.dummy.rotation.set(0, 0, 0);
+    this.dummy.scale.set(1, 1, 1);
+    for (let i = 0; i < coords.length; i++) {
+      const [fx, fz] = coords[i];
+      this.dummy.position.set(fx, 0.66, fz);
+      this.dummy.updateMatrix();
+      postMesh.setMatrixAt(i, this.dummy.matrix);
+
+      this.dummy.position.set(fx, 1.36, fz);
+      this.dummy.updateMatrix();
+      capMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    postMesh.instanceMatrix.needsUpdate = true;
+    capMesh.instanceMatrix.needsUpdate = true;
+    this.fenceGroup.add(postMesh, capMesh);
 
     const hRailGeo = new THREE.BoxGeometry(fullLen, 0.09, 0.07);
     const vRailGeo = new THREE.BoxGeometry(0.07, 0.09, fullLen);
@@ -580,17 +851,23 @@ export class CornfieldScene {
   }
 
   private initCornAssets() {
+    const maxAniso = Math.min(
+      this.isLowPowerMobile ? 2 : 4,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
+
     this.stalkGeo = buildCornStalkGeometry();
     const stalkTex = createCornStalkTexture();
-    this.stalkMat = new THREE.MeshStandardMaterial({ map: stalkTex, roughness: 0.76 });
+    stalkTex.anisotropy = maxAniso;
+    this.stalkMat = new THREE.MeshLambertMaterial({ map: stalkTex });
     injectCornWindShader(this.stalkMat, this.windUniforms);
 
     this.leafGeo = buildCornLeafCanopyGeometry();
     const leafTex = createCornLeafTexture();
-    this.leafMat = new THREE.MeshStandardMaterial({
+    leafTex.anisotropy = maxAniso;
+    this.leafMat = new THREE.MeshLambertMaterial({
       map: leafTex,
       vertexColors: true,
-      roughness: 0.68,
       side: THREE.DoubleSide,
       emissive: 0x2c4208,
       emissiveIntensity: 0.18,
@@ -599,14 +876,14 @@ export class CornfieldScene {
 
     this.cobGeo = buildCornCobsAndTasselGeometry();
     const cobTex = createCornCobTexture();
-    this.cobMat = new THREE.MeshStandardMaterial({
+    cobTex.anisotropy = maxAniso;
+    this.cobMat = new THREE.MeshLambertMaterial({
       map: cobTex,
-      roughness: 0.42,
-      metalness: 0.08,
       emissive: 0x713f12,
       emissiveIntensity: 0.2,
     });
     injectCornWindShader(this.cobMat, this.windUniforms);
+    this.cornTextures = [stalkTex, leafTex, cobTex];
   }
 
   /**
@@ -638,12 +915,15 @@ export class CornfieldScene {
       const stalkMesh = new THREE.InstancedMesh(this.stalkGeo, this.stalkMat, data.count);
       stalkMesh.castShadow = false;
       stalkMesh.receiveShadow = true;
+      stalkMesh.frustumCulled = false;
 
       const leafMesh = new THREE.InstancedMesh(this.leafGeo, this.leafMat, data.count);
       leafMesh.castShadow = false;
       leafMesh.receiveShadow = true;
+      leafMesh.frustumCulled = false;
 
       const cobMesh = new THREE.InstancedMesh(this.cobGeo, this.cobMat, data.count);
+      cobMesh.frustumCulled = false;
 
       const color = new THREE.Color();
       for (let i = 0; i < data.count; i++) {
@@ -734,8 +1014,9 @@ export class CornfieldScene {
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.pollenTexture = createGlowSpriteTexture();
     const mat = new THREE.PointsMaterial({
-      map: createGlowSpriteTexture(),
+      map: this.pollenTexture,
       size: 0.18,
       transparent: true,
       opacity: 0.65,
@@ -743,6 +1024,7 @@ export class CornfieldScene {
       blending: THREE.AdditiveBlending,
     });
     this.pollenPoints = new THREE.Points(geo, mat);
+    this.pollenPoints.frustumCulled = false;
     this.scene.add(this.pollenPoints);
   }
 
@@ -794,6 +1076,7 @@ export class CornfieldScene {
           side: THREE.DoubleSide,
           transparent: true,
           opacity: 0.85,
+          depthWrite: false,
         }),
       );
       halo.position.y = -0.32;
@@ -832,6 +1115,7 @@ export class CornfieldScene {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.9,
+        depthWrite: false,
       }),
     );
 
@@ -844,6 +1128,7 @@ export class CornfieldScene {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0.18,
+        depthWrite: false,
       }),
     );
 
@@ -869,6 +1154,7 @@ export class CornfieldScene {
         side: THREE.DoubleSide,
         transparent: true,
         opacity: 0,
+        depthWrite: false,
       }),
     );
     this.slashArc.position.y = 0.45;
@@ -880,17 +1166,20 @@ export class CornfieldScene {
     const pGeo = new THREE.BoxGeometry(0.08, 0.055, 0.08);
     const pMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.particleMesh = new THREE.InstancedMesh(pGeo, pMat, this.MAX_PARTICLES);
+    this.particleMesh.frustumCulled = false;
     this.particleMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < this.MAX_PARTICLES; i++) {
       this.dummy.scale.set(0, 0, 0);
       this.dummy.updateMatrix();
       this.particleMesh.setMatrixAt(i, this.dummy.matrix);
     }
+    this.particleMesh.instanceMatrix.needsUpdate = true;
     this.scene.add(this.particleMesh);
   }
 
   private rebuildHeldToolMesh() {
     this.camera.remove(this.toolGroup);
+    disposeObjectTree(this.toolGroup);
     this.toolGroup = new THREE.Group();
     this.toolRotor = null;
     const tool = TOOL_MAP[this.equippedTool];
@@ -1000,16 +1289,37 @@ export class CornfieldScene {
   // --- Automatic Field Unlock ($250, exact pop-up) ---
 
   private checkAndTriggerAutoFieldUnlock() {
-    if (this.currentFieldLevel >= TOTAL_FIELD_LEVELS) return;
+    if (this.currentFieldLevel >= TOTAL_FIELD_LEVELS) {
+      if (!this.allFieldsCleared) {
+        const completed = this.field.forceClearTinyRemainderIfComplete(this.currentFieldLevel);
+        if (completed) {
+          const data = this.field.levels.get(this.currentFieldLevel);
+          const slot = this.renderedLevelMeshes.get(this.currentFieldLevel);
+          if (data && slot) this.updateAllCellsForLevel(data, slot);
+          this.clearedPctCache = 100;
+          this.allFieldsCleared = true;
+          soundEngine.playRelic();
+          this.onToast({
+            title: 'All 20 Cornfields Cleared!',
+            subtitle: 'Every last grain harvested across the entire farm!',
+            tone: 'emerald',
+          });
+          this.saveGame();
+          this.emitStats();
+        }
+      }
+      return;
+    }
 
     if (!this.pendingOuterUnlock) {
       const completed = this.field.forceClearTinyRemainderIfComplete(this.currentFieldLevel);
       if (!completed) return;
-      // Sync visuals for snapped remainder
       const data = this.field.levels.get(this.currentFieldLevel);
       const slot = this.renderedLevelMeshes.get(this.currentFieldLevel);
       if (data && slot) this.updateAllCellsForLevel(data, slot);
+      this.clearedPctCache = 100;
       this.pendingOuterUnlock = true;
+      this.saveGame();
     }
 
     if (this.pendingOuterUnlock && this.cash >= FIELD_UNLOCK_COST) {
@@ -1027,21 +1337,68 @@ export class CornfieldScene {
       });
       this.saveGame();
       this.emitStats();
+      return;
+    }
+
+    // Prevent softlock if player cleared level, spent cash below $250, and has zero harvestable grain/income left
+    if (
+      this.pendingOuterUnlock &&
+      this.cash < FIELD_UNLOCK_COST &&
+      this.bagKg < 0.05 &&
+      this.robot.carryKg < 0.05 &&
+      (this.skills.eco_baron || 0) < 1 &&
+      !this.field.hasRemainingBiomassUpTo(this.currentFieldLevel)
+    ) {
+      const hasAvailableRelic = this.relics.some((r) => {
+        if (r.collected) return false;
+        const { outerHalf } = getLevelBounds(this.currentFieldLevel);
+        return Math.abs(r.x) <= outerHalf && Math.abs(r.z) <= outerHalf;
+      });
+      if (!hasAvailableRelic) {
+        this.pendingOuterUnlock = false;
+        this.currentFieldLevel += 1;
+        this.syncRenderedFieldLevels();
+        this.rebuildFenceAndGroundBounds();
+        this.clearedPctCache = this.field.getLevelClearedPercentage(this.currentFieldLevel);
+        soundEngine.playRelic();
+        this.onToast({
+          title: 'Co-op Grant: Outer Field Opened!',
+          subtitle: 'Emergency grain subsidy waived the $250 boundary fee.',
+          tone: 'emerald',
+        });
+        this.saveGame();
+        this.emitStats();
+      }
     }
   }
 
   // --- Actions exposed to UI ---
+
+  public setModalOpen(open: boolean) {
+    this.modalOpen = open;
+    if (open) {
+      this.keys.clear();
+      this.isDiggingInput = false;
+      this.touchHarvesting = false;
+    }
+    this.emitStats();
+  }
 
   public setPovMode(mode: PovMode) {
     this.povMode = mode;
     this.syncPovVisibility();
     const label =
       mode === 'first' ? '1st-Person POV' : mode === 'second' ? '2nd-Person POV' : '3rd-Person POV';
-    this.onToast({
-      title: label,
-      subtitle: 'Press V or 1 / 2 / 3 anytime to switch camera view.',
-      tone: 'cyan',
-    });
+    if (!this.povToastShown || !this.isTouchDevice) {
+      this.povToastShown = true;
+      this.onToast({
+        title: label,
+        subtitle: this.isTouchDevice
+          ? 'Tap the Eye icon anytime to cycle camera view.'
+          : 'Press V or 1 / 2 / 3 anytime to switch camera view.',
+        tone: 'cyan',
+      });
+    }
     this.emitStats();
   }
 
@@ -1061,11 +1418,16 @@ export class CornfieldScene {
   }
 
   private isActivePlay(): boolean {
-    return this.pointerLocked || this.touchPlayActive;
+    return !this.modalOpen && !this.contextLost && (this.pointerLocked || this.touchPlayActive);
   }
 
-  public requestPointerLock() {
-    if (this.isTouchDevice || typeof this.renderer.domElement.requestPointerLock !== 'function') {
+  public requestPointerLock(preferTouch = false) {
+    soundEngine.unlock();
+    if (
+      preferTouch ||
+      this.isTouchDevice ||
+      typeof this.renderer.domElement.requestPointerLock !== 'function'
+    ) {
       this.touchPlayActive = true;
       this.emitStats();
       return;
@@ -1089,6 +1451,8 @@ export class CornfieldScene {
     this.touchMoveX = 0;
     this.touchMoveY = 0;
     this.touchHarvesting = false;
+    this.isDiggingInput = false;
+    this.keys.clear();
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock?.();
     }
@@ -1147,9 +1511,12 @@ export class CornfieldScene {
     this.emitStats();
   }
 
-  public buyUpgrade(id: UpgradeId, cost: number, maxLevel: number) {
+  public buyUpgrade(id: UpgradeId, _cost?: number, _maxLevel?: number) {
+    const def = UPGRADE_MAP[id];
+    if (!def) return;
     const cur = this.upgrades[id] || 0;
-    if (cur >= maxLevel || this.cash < cost) return;
+    const cost = getUpgradeCost(def, cur);
+    if (cur >= def.maxLevel || this.cash < cost) return;
     this.cash -= cost;
     this.upgrades[id] = cur + 1;
     soundEngine.playUpgrade();
@@ -1171,10 +1538,13 @@ export class CornfieldScene {
     this.emitStats();
   }
 
-  public buyRobotUpgrade(id: RobotUpgradeId, cost: number, maxLevel: number) {
+  public buyRobotUpgrade(id: RobotUpgradeId, _cost?: number, _maxLevel?: number) {
     if (!this.hasRobot) return;
+    const def = ROBOT_UPGRADE_MAP[id];
+    if (!def) return;
     const cur = this.robotUpgrades[id] || 0;
-    if (cur >= maxLevel || this.cash < cost) return;
+    const cost = getUpgradeCost(def, cur);
+    if (cur >= def.maxLevel || this.cash < cost) return;
     this.cash -= cost;
     this.robotUpgrades[id] = cur + 1;
     soundEngine.playUpgrade();
@@ -1182,11 +1552,13 @@ export class CornfieldScene {
     this.emitStats();
   }
 
-  public buySkill(skillId: string, maxRank: number, costPerRank: number, requires?: string) {
+  public buySkill(skillId: string, _maxRank?: number, _costPerRank?: number, _requires?: string) {
+    const def = SKILL_MAP[skillId];
+    if (!def) return;
     const cur = this.skills[skillId] || 0;
-    if (cur >= maxRank || this.skillPoints < costPerRank) return;
-    if (requires && (this.skills[requires] || 0) < 1) return;
-    this.skillPoints -= costPerRank;
+    if (cur >= def.maxRank || this.skillPoints < def.costPerRank) return;
+    if (def.requires && (this.skills[def.requires] || 0) < 1) return;
+    this.skillPoints -= def.costPerRank;
     this.skills[skillId] = cur + 1;
     soundEngine.playUpgrade();
     this.saveGame();
@@ -1204,17 +1576,13 @@ export class CornfieldScene {
     }
     let refunded = 0;
     for (const [id, rank] of Object.entries(this.skills)) {
-      const costPer =
-        id.endsWith('frenzy') ||
-        id.endsWith('autolink') ||
-        id.endsWith('baron') ||
-        id.endsWith('sense') ||
-        id.endsWith('tireless')
-          ? 2
-          : 1;
+      const def = SKILL_MAP[id];
+      const costPer = def ? def.costPerRank : 1;
       refunded += rank * costPer;
     }
     this.skills = {};
+    this.frenzyActive = 0;
+    this.frenzyCooldown = 0;
     this.skillPoints += refunded;
     soundEngine.playUpgrade();
     this.saveGame();
@@ -1262,12 +1630,19 @@ export class CornfieldScene {
   }
 
   private grantXp(rawXp: number) {
+    if (!Number.isFinite(rawXp) || rawXp <= 0) return;
     const mult = 1 + (this.skills.exp_xp || 0) * 0.25;
     this.xp += rawXp * mult;
-    while (this.xp >= xpNeededForLevel(this.level)) {
+    let leveledUp = false;
+    let guard = 0;
+    while (guard < 50 && this.xp >= xpNeededForLevel(this.level)) {
       this.xp -= xpNeededForLevel(this.level);
       this.level += 1;
       this.skillPoints += 1;
+      leveledUp = true;
+      guard++;
+    }
+    if (leveledUp) {
       soundEngine.playRelic();
       this.onToast({
         title: `Level ${this.level} Reached!`,
@@ -1280,16 +1655,30 @@ export class CornfieldScene {
   // --- Event Listeners ---
 
   private onKeyDown = (e: KeyboardEvent) => {
+    soundEngine.unlock();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
     const code = e.code;
-    this.keys.add(code);
 
     if (code === 'KeyB') {
       this.exitPointerLock();
       this.onOpenModal('shop');
-    } else if (code === 'KeyJ') {
+      return;
+    }
+    if (code === 'KeyJ') {
       this.exitPointerLock();
       this.onOpenModal('journal');
-    } else if (code === 'KeyF') {
+      return;
+    }
+
+    if (this.modalOpen) return;
+    this.keys.add(code);
+
+    if (!this.isActivePlay()) return;
+
+    if (code === 'KeyF') {
       this.sellBagAtHopper();
     } else if (code === 'KeyQ') {
       this.triggerFrenzy();
@@ -1301,7 +1690,7 @@ export class CornfieldScene {
       this.setPovMode('second');
     } else if (code === 'Digit3') {
       this.setPovMode('third');
-    } else if (code === 'Space' && this.grounded && this.isActivePlay()) {
+    } else if (code === 'Space' && this.grounded) {
       this.verticalVel = 5.6;
       this.grounded = false;
     }
@@ -1312,14 +1701,14 @@ export class CornfieldScene {
   };
 
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.pointerLocked) return;
+    if (!this.pointerLocked || this.modalOpen) return;
     const sens = 0.0021;
     this.yaw -= e.movementX * sens;
     this.pitch = Math.max(-Math.PI * 0.42, Math.min(Math.PI * 0.4, this.pitch - e.movementY * sens));
   };
 
   private onWheel = (e: WheelEvent) => {
-    if (!this.pointerLocked) return;
+    if (!this.pointerLocked || this.modalOpen) return;
     this.pitch = Math.max(
       -Math.PI * 0.42,
       Math.min(Math.PI * 0.4, this.pitch - Math.sign(e.deltaY) * 0.055),
@@ -1327,7 +1716,8 @@ export class CornfieldScene {
   };
 
   private onMouseDown = (e: MouseEvent) => {
-    if (e.button === 0 && this.pointerLocked) {
+    soundEngine.unlock();
+    if (e.button === 0 && this.pointerLocked && !this.modalOpen) {
       this.isDiggingInput = true;
     }
   };
@@ -1347,6 +1737,43 @@ export class CornfieldScene {
     this.emitStats();
   };
 
+  private onPointerLockError = () => {
+    if (!this.modalOpen) {
+      this.touchPlayActive = true;
+      this.emitStats();
+    }
+  };
+
+  private onWindowBlur = () => {
+    this.keys.clear();
+    this.isDiggingInput = false;
+    this.touchHarvesting = false;
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+  };
+
+  private onVisibilityChange = () => {
+    if (document.hidden) {
+      this.onWindowBlur();
+      this.saveGame();
+    }
+  };
+
+  private onContextLost = (e: Event) => {
+    e.preventDefault();
+    this.contextLost = true;
+    this.onWindowBlur();
+    this.onContextLostChange?.(true);
+    this.emitStats();
+  };
+
+  private onContextRestored = () => {
+    this.contextLost = false;
+    this.onContextLostChange?.(false);
+    this.onResize();
+    this.emitStats();
+  };
+
   private onResize = () => {
     if (!this.container) return;
     const w = this.container.clientWidth || window.innerWidth || 360;
@@ -1363,21 +1790,86 @@ export class CornfieldScene {
     window.addEventListener('wheel', this.onWheel, { passive: true });
     window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
+    window.addEventListener('blur', this.onWindowBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
+    document.addEventListener('pointerlockerror', this.onPointerLockError);
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onResize);
+    this.renderer.domElement.addEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.onContextRestored);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(this.onResize);
+      this.resizeObserver.observe(this.container);
+    }
   }
 
   public dispose() {
     cancelAnimationFrame(this.animFrameId);
+    if (document.pointerLockElement === this.renderer.domElement) {
+      document.exitPointerLock?.();
+    }
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('mousemove', this.onMouseMove);
     window.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('mousedown', this.onMouseDown);
     window.removeEventListener('mouseup', this.onMouseUp);
+    window.removeEventListener('blur', this.onWindowBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
+    document.removeEventListener('pointerlockerror', this.onPointerLockError);
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onResize);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.onContextRestored);
+
     this.saveGame();
+
+    for (const slot of this.renderedLevelMeshes.values()) {
+      slot.stalkMesh.dispose();
+      slot.leafMesh.dispose();
+      slot.cobMesh.dispose();
+    }
+    this.renderedLevelMeshes.clear();
+
+    this.stalkGeo?.dispose();
+    this.stalkMat?.dispose();
+    this.leafGeo?.dispose();
+    this.leafMat?.dispose();
+    this.cobGeo?.dispose();
+    this.cobMat?.dispose();
+    this.cornTextures.forEach((t) => t.dispose());
+    this.soilMap?.dispose();
+    this.soilBump?.dispose();
+    this.meadowMap?.dispose();
+    this.pollenTexture?.dispose();
+    this.envRT?.dispose();
+
+    disposeObjectTree(this.fenceGroup);
+    disposeObjectTree(this.reticleGroup);
+    disposeObjectTree(this.toolGroup);
+    if (this.lotMesh) disposeObjectTree(this.lotMesh);
+    if (this.outerPlaneMesh) disposeObjectTree(this.outerPlaneMesh);
+    if (this.skyMesh) disposeObjectTree(this.skyMesh);
+    if (this.pollenPoints) disposeObjectTree(this.pollenPoints);
+    if (this.particleMesh) {
+      this.particleMesh.geometry.dispose();
+      (this.particleMesh.material as THREE.Material).dispose();
+      this.particleMesh.dispose();
+    }
+    for (const { group, beacon } of this.relicMeshes.values()) {
+      disposeObjectTree(group);
+      disposeObjectTree(beacon);
+    }
+    this.relicMeshes.clear();
+
+    this.characterRig?.dispose();
+    this.robot.dispose();
+    this.farmProps?.dispose();
+
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
@@ -1388,18 +1880,35 @@ export class CornfieldScene {
 
   private animate = () => {
     this.animFrameId = requestAnimationFrame(this.animate);
-    const dt = Math.min(0.05, this.clock.getDelta());
+    if (this.contextLost) return;
+
+    const rawDt = Math.min(0.05, this.clock.getDelta());
+    // Cap 120Hz ProMotion mobile displays smoothly to ~60Hz to prevent thermal throttling
+    if (this.isLowPowerMobile) {
+      this.mobileFrameAccum += rawDt;
+      if (this.mobileFrameAccum < 0.0155) return;
+    }
+    const dt = this.isLowPowerMobile ? Math.min(0.05, this.mobileFrameAccum) : rawDt;
+    this.mobileFrameAccum = 0;
+
     const elapsed = this.clock.elapsedTime;
+    const activePlay = this.isActivePlay();
 
     this.windUniforms.uTime.value = elapsed;
     this.windUniforms.uPlayerPos.value.copy(this.playerPos);
 
-    this.updateTimers(dt);
+    if (activePlay) {
+      this.updateTimers(dt);
+      this.updateRelics(dt, elapsed);
+    }
     this.updateMovement(dt);
     this.updateCameraPov(dt);
+    this.updateShadowFrustum();
     this.updateTargeting(elapsed);
     this.updateHarvesting(dt, elapsed);
-    this.updateRobot(dt, elapsed);
+    if (activePlay && this.hasRobot) {
+      this.updateRobot(dt, elapsed);
+    }
     this.characterRig.update(dt, elapsed, {
       isMoving: this.isMovingNow,
       isSprinting: this.isSprintingNow,
@@ -1409,24 +1918,39 @@ export class CornfieldScene {
       bagRatio: this.bagKg / Math.max(0.1, this.getBagCapacity()),
       pitch: this.pitch,
     });
-    this.updateRelics(dt, elapsed);
     this.updateParticles(dt);
     this.updateAtmosphere(dt, elapsed);
 
-    this.saveTimer += dt;
-    if (this.saveTimer > 5) {
-      this.saveTimer = 0;
-      this.saveGame();
+    if (activePlay) {
+      this.saveTimer += dt;
+      if (this.saveTimer > 5) {
+        this.saveTimer = 0;
+        this.saveGame();
+      }
     }
 
     this.uiSyncTimer += dt;
-    if (this.uiSyncTimer > 0.15) {
+    if (activePlay !== this.lastEmittedActive || (activePlay && this.uiSyncTimer > 0.15)) {
       this.uiSyncTimer = 0;
+      this.lastEmittedActive = activePlay;
       this.emitStats();
     }
 
     this.renderer.render(this.scene, this.camera);
   };
+
+  private updateShadowFrustum() {
+    if (!this.sunLight) return;
+    // Snap shadow camera to world texel grid to keep sharp shadows around player without shimmering
+    const frustumWidth = (this.isLowPowerMobile ? 24 : 32) * 2;
+    const shadowSize = this.isLowPowerMobile ? 512 : 1024;
+    const texel = frustumWidth / shadowSize;
+    const snapX = Math.round(this.playerPos.x / texel) * texel;
+    const snapZ = Math.round(this.playerPos.z / texel) * texel;
+    this.sunLight.target.position.set(snapX, 0, snapZ);
+    this.sunLight.target.updateMatrixWorld();
+    this.sunLight.position.set(snapX + 43.2, 27.9, snapZ + 31.9);
+  }
 
   private updateRobot(dt: number, elapsed: number) {
     const robotSpeed = 5.5 * (1 + (this.robotUpgrades.robotSpeed || 0) * 0.25);
@@ -1440,32 +1964,9 @@ export class CornfieldScene {
       playerX: this.playerPos.x,
       playerZ: this.playerPos.z,
       bagKg: this.bagKg,
-      onPickupFromBag: (requestedKg: number) => {
-        const take = Math.min(this.bagKg, requestedKg);
-        this.bagKg = Math.max(0, this.bagKg - take);
-        return take;
-      },
-      onDeliverToHopper: (deliveredKg: number) => {
-        const earned = deliveredKg * this.getEffectivePricePerKg();
-        this.cash += earned;
-        this.totalEarned += earned;
-        this.totalKgSold += deliveredKg;
-        this.grantXp(deliveredKg * 3.5);
-        soundEngine.playSell();
-        this.checkAndTriggerAutoFieldUnlock();
-      },
-      onCompleteShopReturn: () => {
-        const bonus = Math.round(12 * (1 + (this.robotUpgrades.robotReturn || 0) * 0.15));
-        this.cash += bonus;
-        this.totalEarned += bonus;
-        soundEngine.playUpgrade();
-        this.onToast({
-          title: 'Robot Returned Completed Item to Shop',
-          subtitle: `2-trip full sack cycle finished • +$${bonus} shop bonus`,
-          tone: 'cyan',
-        });
-        this.checkAndTriggerAutoFieldUnlock();
-      },
+      onPickupFromBag: this.robotOnPickup,
+      onDeliverToHopper: this.robotOnDeliver,
+      onCompleteShopReturn: this.robotOnShopReturn,
     });
   }
 
@@ -1529,9 +2030,9 @@ export class CornfieldScene {
     const tirelessBonus = (this.skills.end_tireless || 0) >= 1 ? 1.35 : 1.0;
     const speed = 5.4 * bootsMult * strideMult * (isSprinting ? 1.55 * tirelessBonus : 1.0);
 
-    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const move = new THREE.Vector3();
+    const forward = this._fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const move = this._move.set(0, 0, 0);
 
     if (this.isActivePlay()) {
       if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) move.add(forward);
@@ -1572,8 +2073,8 @@ export class CornfieldScene {
   }
 
   private updateCameraPov(dt: number) {
-    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const forward = this._fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const bobOffset =
       this.isMovingNow && this.grounded && this.povMode === 'first'
         ? Math.sin(this.walkBobPhase) * 0.036
@@ -1589,8 +2090,8 @@ export class CornfieldScene {
     }
 
     const alpha = 1 - Math.exp(-14 * dt);
-    const desiredPos = new THREE.Vector3();
-    const desiredLook = new THREE.Vector3();
+    const desiredPos = this._desiredPos;
+    const desiredLook = this._desiredLook;
 
     if (this.povMode === 'third') {
       const camHeight = THREE.MathUtils.clamp(2.3 - this.pitch * 1.6, 0.75, 4.3);
@@ -1628,7 +2129,7 @@ export class CornfieldScene {
 
   private updateTargeting(elapsed: number) {
     const reach = this.getEffectiveReach();
-    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const forward = this._fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     let tx = this.playerPos.x + forward.x * 2.0;
     let tz = this.playerPos.z + forward.z * 2.0;
 
@@ -1638,8 +2139,8 @@ export class CornfieldScene {
       tx = this.playerPos.x + forward.x * aimDist;
       tz = this.playerPos.z + forward.z * aimDist;
     } else {
-      this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-      const hit = new THREE.Vector3();
+      this.raycaster.setFromCamera(this._centerNdc, this.camera);
+      const hit = this._rayHit;
       const hitGround = this.raycaster.ray.intersectPlane(this.groundPlane, hit);
 
       if (hitGround && this.raycaster.ray.direction.y < -0.02) {
@@ -1658,7 +2159,7 @@ export class CornfieldScene {
           }
         }
       } else {
-        const dirXZ = new THREE.Vector2(
+        const dirXZ = this._dirXZ.set(
           this.raycaster.ray.direction.x,
           this.raycaster.ray.direction.z,
         );
@@ -1774,12 +2275,12 @@ export class CornfieldScene {
         this.toolGroup.rotation.set(-Math.sin(this.toolSwingPhase) * 0.45, 0.22, 0);
       }
     } else {
-      this.toolGroup.position.lerp(
-        new THREE.Vector3(0.35, -0.27 + Math.sin(elapsed * 2) * 0.008, -0.52),
-        0.18,
-      );
-      this.toolGroup.rotation.x *= 0.82;
-      this.toolGroup.rotation.z *= 0.82;
+      const toolAlpha = 1 - Math.exp(-12 * dt);
+      const toolDecay = Math.exp(-12 * dt);
+      this._toolRestPos.set(0.35, -0.27 + Math.sin(elapsed * 2) * 0.008, -0.52);
+      this.toolGroup.position.lerp(this._toolRestPos, toolAlpha);
+      this.toolGroup.rotation.x *= toolDecay;
+      this.toolGroup.rotation.z *= toolDecay;
     }
   }
 
@@ -1789,15 +2290,18 @@ export class CornfieldScene {
     const shouldCheckBiomass = this.relicCheckTimer >= 0.3;
     if (shouldCheckBiomass) this.relicCheckTimer = 0;
 
+    const activeHalf = getLevelBounds(this.currentFieldLevel).outerHalf;
+
     for (const r of this.relics) {
       if (r.collected) continue;
       const entry = this.relicMeshes.get(r.def.id);
       if (!entry) continue;
 
-      entry.beacon.visible = hasSense;
+      const inUnlockedBounds = Math.abs(r.x) <= activeHalf && Math.abs(r.z) <= activeHalf;
+      entry.beacon.visible = hasSense && inUnlockedBounds;
 
-      if (!r.revealed && shouldCheckBiomass) {
-        const localBio = this.field.getLocalBiomassAt(r.x, r.z);
+      if (!r.revealed && shouldCheckBiomass && inUnlockedBounds) {
+        const localBio = this.field.getLocalBiomassAt(r.x, r.z, this.currentFieldLevel);
         if (localBio <= 0.22) {
           r.revealed = true;
           this.onToast({
@@ -1844,7 +2348,9 @@ export class CornfieldScene {
     const r = Math.min(1.5, this.getEffectiveRadius() * 0.7);
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= this.MAX_PARTICLES) {
-        this.particles.shift();
+        // Evict oldest without O(N) Array.shift
+        this.particles[0] = this.particles[this.particles.length - 1];
+        this.particles.pop();
       }
       const ang = Math.random() * Math.PI * 2;
       const rad = Math.random() * r;
@@ -1864,12 +2370,16 @@ export class CornfieldScene {
   }
 
   private updateParticles(dt: number) {
-    const color = new THREE.Color();
+    if (this.particles.length === 0 && !this.particlesWasActive) {
+      return;
+    }
+
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life += dt;
       if (p.life >= p.maxLife) {
-        this.particles.splice(i, 1);
+        this.particles[i] = this.particles[this.particles.length - 1];
+        this.particles.pop();
         continue;
       }
       p.vy -= 7.8 * dt;
@@ -1878,27 +2388,35 @@ export class CornfieldScene {
       p.z += p.vz * dt;
     }
 
-    for (let i = 0; i < this.MAX_PARTICLES; i++) {
-      if (i < this.particles.length) {
-        const p = this.particles[i];
-        const s = (1 - p.life / p.maxLife) * (p.kind === 'leaf' ? 1.4 : 1.0);
-        this.dummy.position.set(p.x, p.y, p.z);
-        this.dummy.rotation.set(p.life * 7, p.life * 5, p.life * 3);
-        this.dummy.scale.set(s, p.kind === 'leaf' ? s * 0.45 : s, s);
-        this.dummy.updateMatrix();
-        this.particleMesh.setMatrixAt(i, this.dummy.matrix);
-        color.setHex(
-          p.kind === 'kernel' ? 0xfacc15 : p.kind === 'leaf' ? 0x65a30d : 0xfde68a,
-        );
-        this.particleMesh.setColorAt(i, color);
-      } else {
-        this.dummy.scale.set(0, 0, 0);
-        this.dummy.updateMatrix();
+    const activeCount = this.particles.length;
+    const color = this._particleColor;
+    for (let i = 0; i < activeCount; i++) {
+      const p = this.particles[i];
+      const s = (1 - p.life / p.maxLife) * (p.kind === 'leaf' ? 1.4 : 1.0);
+      this.dummy.position.set(p.x, p.y, p.z);
+      this.dummy.rotation.set(p.life * 7, p.life * 5, p.life * 3);
+      this.dummy.scale.set(s, p.kind === 'leaf' ? s * 0.45 : s, s);
+      this.dummy.updateMatrix();
+      this.particleMesh.setMatrixAt(i, this.dummy.matrix);
+      color.setHex(
+        p.kind === 'kernel' ? 0xfacc15 : p.kind === 'leaf' ? 0x65a30d : 0xfde68a,
+      );
+      this.particleMesh.setColorAt(i, color);
+    }
+
+    // Zero only remaining slots if needed when transitioning/shrinking
+    if (this.particlesWasActive || activeCount > 0) {
+      this.dummy.scale.set(0, 0, 0);
+      this.dummy.updateMatrix();
+      for (let i = activeCount; i < this.MAX_PARTICLES; i++) {
         this.particleMesh.setMatrixAt(i, this.dummy.matrix);
       }
+      this.particleMesh.instanceMatrix.needsUpdate = true;
+      if (this.particleMesh.instanceColor && activeCount > 0) {
+        this.particleMesh.instanceColor.needsUpdate = true;
+      }
     }
-    this.particleMesh.instanceMatrix.needsUpdate = true;
-    if (this.particleMesh.instanceColor) this.particleMesh.instanceColor.needsUpdate = true;
+    this.particlesWasActive = activeCount > 0;
   }
 
   private emitStats() {
@@ -1908,9 +2426,11 @@ export class CornfieldScene {
     );
 
     const pingRange = 7 + (this.skills.exp_ping || 0) * 6;
+    const activeHalf = getLevelBounds(this.currentFieldLevel).outerHalf;
     let nearestRelic: number | null = null;
     for (const r of this.relics) {
       if (r.collected) continue;
+      if (Math.abs(r.x) > activeHalf || Math.abs(r.z) > activeHalf) continue;
       const d = Math.hypot(this.playerPos.x - r.x, this.playerPos.z - r.z);
       if (d <= pingRange && (nearestRelic === null || d < nearestRelic)) {
         nearestRelic = d;
@@ -1929,6 +2449,7 @@ export class CornfieldScene {
       renderedFieldLevels: getVisibleFieldLevels(this.currentFieldLevel),
       fieldUnlockCost: FIELD_UNLOCK_COST,
       pendingOuterUnlock: this.pendingOuterUnlock,
+      allFieldsCleared: this.allFieldsCleared,
       level: this.level,
       xp: this.xp,
       xpToNext: xpNeededForLevel(this.level),

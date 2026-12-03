@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Scissors, Zap } from 'lucide-react';
 import { GameStatsSnapshot } from '../types/game';
 
@@ -29,12 +29,20 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const stickCenter = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const lookTouchId = useRef<number | null>(null);
   const lastLookPos = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const cutTouchId = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      onTouchMove(0, 0);
+      onTouchHarvest(false);
+    };
+  }, [onTouchMove, onTouchHarvest]);
 
   const baseSize = Math.round(104 * hudScale);
   const knobSize = Math.round(42 * hudScale);
   const maxRadius = Math.round(36 * hudScale);
-  const cutSize = Math.round(70 * hudScale);
-  const subBtnSize = Math.round(42 * hudScale);
+  const cutSize = Math.max(56, Math.round(70 * hudScale));
+  const subBtnSize = Math.max(44, Math.round(44 * hudScale));
 
   const hasFrenzy = (stats.skills.rep_frenzy || 0) >= 1;
 
@@ -133,10 +141,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
       {/* Left Virtual Movement Joystick */}
       <div
-        className={`fixed bottom-5 left-4 z-30 flex touch-none items-center justify-center rounded-full border-2 border-amber-400/45 bg-stone-950/35 backdrop-blur-[2px] transition-opacity ${
+        className={`fixed z-30 flex touch-none items-center justify-center rounded-full border-2 border-amber-400/45 bg-stone-950/35 backdrop-blur-[2px] transition-opacity ${
           stickActive ? 'opacity-95' : 'opacity-65'
         }`}
-        style={{ width: `${baseSize}px`, height: `${baseSize}px` }}
+        style={{
+          width: `${baseSize}px`,
+          height: `${baseSize}px`,
+          bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
+          left: 'max(1rem, env(safe-area-inset-left))',
+        }}
         onTouchStart={handleStickStart}
         onTouchMove={handleStickMove}
         onTouchEnd={handleStickEnd}
@@ -153,7 +166,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       </div>
 
       {/* Right Action Buttons */}
-      <div className="fixed right-4 bottom-5 z-30 flex touch-none flex-col items-end gap-2.5">
+      <div
+        className="fixed z-30 flex touch-none flex-col items-end gap-2.5"
+        style={{
+          right: 'max(1rem, env(safe-area-inset-right))',
+          bottom: 'max(1.25rem, env(safe-area-inset-bottom))',
+        }}
+      >
         <div className="flex items-center gap-2">
           {hasFrenzy && (
             <button
@@ -186,20 +205,37 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
         <button
           type="button"
+          aria-label="Hold to harvest corn"
           onTouchStart={(e) => {
             e.stopPropagation();
+            if (cutTouchId.current !== null) return;
+            const t = e.changedTouches[0];
+            if (!t) return;
+            cutTouchId.current = t.identifier;
             setHarvestHeld(true);
             onTouchHarvest(true);
           }}
           onTouchEnd={(e) => {
             e.stopPropagation();
-            setHarvestHeld(false);
-            onTouchHarvest(false);
+            for (let i = 0; i < e.changedTouches.length; i++) {
+              if (e.changedTouches[i].identifier === cutTouchId.current) {
+                cutTouchId.current = null;
+                setHarvestHeld(false);
+                onTouchHarvest(false);
+                break;
+              }
+            }
           }}
           onTouchCancel={(e) => {
             e.stopPropagation();
-            setHarvestHeld(false);
-            onTouchHarvest(false);
+            for (let i = 0; i < e.changedTouches.length; i++) {
+              if (e.changedTouches[i].identifier === cutTouchId.current) {
+                cutTouchId.current = null;
+                setHarvestHeld(false);
+                onTouchHarvest(false);
+                break;
+              }
+            }
           }}
           style={{ width: `${cutSize}px`, height: `${cutSize}px` }}
           className={`flex flex-col items-center justify-center rounded-full border-2 font-black shadow-2xl backdrop-blur-sm transition active:scale-95 ${

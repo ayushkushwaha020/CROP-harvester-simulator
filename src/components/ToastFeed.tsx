@@ -10,7 +10,14 @@ export const ToastFeed: React.FC<ToastFeedProps> = ({ toasts }) => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed top-20 right-4 z-40 flex flex-col gap-2 w-80">
+    <div
+      aria-live="polite"
+      className="pointer-events-none fixed z-40 flex w-[min(20rem,calc(100vw-1.5rem))] flex-col gap-2"
+      style={{
+        top: 'max(4.5rem, calc(env(safe-area-inset-top) + 3.75rem))',
+        right: 'max(0.75rem, env(safe-area-inset-right))',
+      }}
+    >
       {toasts.map((t) => {
         const toneStyles = {
           amber: 'border-amber-400/50 bg-stone-900/90 text-amber-100',

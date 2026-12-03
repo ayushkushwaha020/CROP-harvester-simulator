@@ -107,6 +107,7 @@ export interface GameStatsSnapshot {
   renderedFieldLevels: number[];
   fieldUnlockCost: number;
   pendingOuterUnlock: boolean;
+  allFieldsCleared: boolean;
   level: number;
   xp: number;
   xpToNext: number;

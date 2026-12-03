@@ -14,29 +14,29 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `6` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD + FPS/lag performance optimizations)
+- **Total Commits:** `7` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD + FPS/lag optimizations + full council-of-critiques hardening)
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
   3. `25e8137` | `2026-12-03 11:51 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add AGENTS.md and update agent.md ledger`
   4. `68fe3b4` | `2026-12-03 12:37 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: add mobile touch controls, pointer-lock fallback, and responsive layout`
-  5. `73211eb` | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add fullscreen mode, scalable HUD/joystick, and minimal in-play UI` (fullscreen toggle, adjustable HUD/joystick scaling `70%–130%`, and unobstructed in-play HUD)
-  6. `HEAD` (`perf: optimize corn geometry, wind shader, shadows, and per-frame loops`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Reduced stalk/leaf triangle count, eliminated `alphaTest` and `inverse(mat3)` in wind shader, removed EffectComposer post-processing overhead, tuned shadows/pixel ratio, and throttled relic/pollen/UI updates for smooth mobile & desktop FPS
+  5. `73211eb` | `2026-12-03 12:48 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add fullscreen mode, scalable HUD/joystick, and minimal in-play UI` (fullscreen toggle, adjustable HUD/joystick scaling `70%–130%`, and unobstructed in-play HUD)
+  6. `18850a0` | `2026-12-03 12:56 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `perf: optimize corn geometry, wind shader, shadows, and per-frame loops` (reduced stalk/leaf tris, removed EffectComposer passes, tuned shadows/pixelRatio)
+  7. `HEAD` (`fix: resolve council review gameplay, WebGL, mobile UX, and security findings`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Fixed pause HUD z-index & mobile modal scrolling, hybrid touch-laptop pointer lock, `localStorage` sanitization, WebGL context-loss & `ErrorBoundary`, GPU disposal leaks, instanced prop batching & wind shader `begin_vertex`, spatial-grid harvesting, audio autoplay/buffer reuse, Level 20 completion & unlock softlock guard, PNG OG/touch icons, and `render.yaml`
 
 ---
 
 ## 3. Commands Used
 ### Dependency Installation & Verification
 ```bash
-npm install
+npm ci
 npx tsc -b
 npm run build
 ```
 - **Local Development / Preview:**
   ```bash
   npm run dev -- --port 5173
-  # Fallback static preview (serves prebuilt dist/ if local Windows Application Control blocks rollup.win32-x64-msvc.node):
-  python -m http.server 5173 --directory dist
+  # Note: local Windows Application Control may block rollup.win32-x64-msvc.node during vite build; verify TypeScript via `npx tsc -b` and run full `vite build` in Linux CI/Render.
   ```
 
 ### Git & GitHub Workflow Commands
@@ -55,35 +55,37 @@ git push -u origin feat/crop-harvester-simulator
 - **Recommended Service Type:** **Static Site**
 - **Branch:** `feat/crop-harvester-simulator` (or merge into `main`)
 - **Root Directory:** *(leave blank)*
-- **Build Command:** `npm install && npm run build`
+- **Build Command:** `npm ci && npm run build`
 - **Publish Directory:** `dist`
+- **IaC Blueprint:** `render.yaml` (static site build, SPA fallback rewrite, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`)
 - **Alternative Web Service Start Command (if not using Static Site):** `npx serve -s dist -l $PORT`
 
 ---
 
 ## 5. Tech Stack & Project Structure
 - **Frontend:** React `19.1.0`, TypeScript `~5.8.3`, Tailwind CSS `4.1.7` (`@tailwindcss/vite`), `lucide-react` `0.511.0`
-- **3D Engine:** Three.js `0.176.0` (`EffectComposer`, `RenderPass`, `UnrealBloomPass`, `OutputPass`, `PMREMGenerator`, `InstancedMesh`, custom GPU wind/player-parting shader)
+- **3D Engine:** Three.js `0.176.0` (`WebGLRenderer`, `PMREMGenerator`, `InstancedMesh`, `MeshLambertMaterial` + `MeshStandardMaterial`, custom GPU `begin_vertex` wind/player-parting shader)
 - **Bundler:** Vite `6.3.5` (chunk splitting configured in `vite.config.ts` for `three` and `react`)
 
 ### File & Symbol Map
-- `index.html` — SEO metadata, Open Graph, Twitter Card, `VideoGame` JSON-LD, favicon, and `<noscript>` crawler summary
-- `public/favicon.svg`, `public/og-image.svg`, `public/robots.txt` — Static brand, social card, and crawler assets
-- `vite.config.ts` — Vite + React + Tailwind v4 config with `manualChunks` (`three`, `react`)
-- `src/App.tsx` (`App`) — Main React shell with `<main>` landmark, modals, and HUD wiring
+- `index.html` — SEO metadata, Open Graph (`og-image.png`), Twitter Card, `VideoGame` JSON-LD, favicon, `apple-touch-icon.png`, and `<noscript>` crawler summary
+- `public/favicon.svg`, `public/og-image.png`, `public/apple-touch-icon.png`, `public/robots.txt` — Static brand, PNG social card, iOS home-screen icon, and crawler assets
+- `render.yaml` — Render Static Site blueprint with security headers and SPA routing
+- `vite.config.ts`, `tsconfig.json`, `tsconfig.node.json` — Vite + React + Tailwind v4 config (`manualChunks`, `chunkSizeWarningLimit: 700`) and full TypeScript app/node checking
+- `src/App.tsx` (`App`), `src/main.tsx` — Main React shell with `<main>` landmark, `<ErrorBoundary>`, modals, WebGL context-loss recovery, and HUD wiring
 - `src/types/game.ts` — TypeScript definitions (`PovMode`, `ToolId`, `UpgradeId`, `RobotUpgradeId`, `GameStatsSnapshot`, etc.)
-- `src/data/gameData.ts` — Progression constants (`TOTAL_FIELD_LEVELS = 20`, `FIELD_UNLOCK_COST = 250`, `ROBOT_PURCHASE_COST = 180`), `TOOLS`, `UPGRADES`, `ROBOT_UPGRADES`, `SKILLS`, `RELICS`
-- `src/engine/CornfieldScene.ts` (`CornfieldScene`, `SaveState`) — Main Three.js loop, 1st/2nd/3rd-person POV camera, crosshair ground-ray targeting, 3-field rendering window (`[prev, current, next]`), auto-unlock (`$250`, `"You have unlocked the outer field."`), and `localStorage` persistence (`every_last_grain_multilevel_v1`)
-- `src/engine/cornfield.ts` (`MultiLevelCornfield`, `getLevelBounds`, `getVisibleFieldLevels`, `generateRelics`) — 20 concentric field levels & closest-first swath harvesting
-- `src/engine/cornGeometry.ts` (`buildCornStalkGeometry`, `buildCornLeafCanopyGeometry`, `buildCornCobsAndTasselGeometry`, `injectCornWindShader`) — Realistic jointed stalks, 10-leaf canopies, husked cobs, branched tassels, and GPU wind/parting shader
-- `src/engine/CharacterRig.ts` (`CharacterRig`) — Articulated stylized harvester character (survival backpack with fill gauge, straw hat, jacket, denim jeans, boots, held tools)
-- `src/engine/DeliveryRobot.ts` (`DeliveryRobot`) — Autonomous 3D rover hauling ~50% sack per trip to the checkpoint hopper/mail and returning the completed item to the shop after 2 trips
-- `src/engine/farmsteadProps.ts` (`buildFarmsteadAndLandscape`) — Concrete silo pad, galvanized silo + auger, red barn, parked tractor, hay bales, spinning windmill, treeline, drifting clouds (all hills removed)
-- `src/engine/proceduralTextures.ts` — Procedural soil, corn stalk/leaf/cob, corrugated metal, barn wood, meadow, glow sprite, and `ScaleDisplayBoard` textures
-- `src/audio/soundEngine.ts` (`soundEngine`) — Zero-dependency Web Audio synthesizer
-- `src/components/` — `HUD.tsx`, `MobileControls.tsx`, `SupplyTerminalModal.tsx`, `JournalModal.tsx`, `ToastFeed.tsx`
+- `src/data/gameData.ts` — Progression constants (`TOTAL_FIELD_LEVELS = 20`, `FIELD_UNLOCK_COST = 250`, `ROBOT_PURCHASE_COST = 180`), `TOOLS`, `UPGRADES`, `ROBOT_UPGRADES`, `SKILLS`, `RELICS`, and authoritative lookup maps
+- `src/engine/CornfieldScene.ts` (`CornfieldScene`, `SaveState`) — Main Three.js loop, 1st/2nd/3rd-person POV camera, texel-snapped player shadow frustum, 3-field rendering window (`[prev, current, next]`), auto-unlock (`$250` + deadlock subsidy + Level 20 completion), and schema-validated `localStorage` persistence (`every_last_grain_multilevel_v1`)
+- `src/engine/cornfield.ts` (`MultiLevelCornfield`, `getLevelBounds`, `getVisibleFieldLevels`, `generateRelics`) — 20 concentric field levels with 2D spatial bucket grid (`O(1)` local swath harvest & relic checks)
+- `src/engine/cornGeometry.ts` (`buildCornStalkGeometry`, `buildCornLeafCanopyGeometry`, `buildCornCobsAndTasselGeometry`, `injectCornWindShader`) — Tapered zero-`alphaTest` leaves, cobs/tassels, and `begin_vertex` GPU wind/parting shader
+- `src/engine/CharacterRig.ts` (`CharacterRig`) — Articulated stylized harvester character with full GPU resource disposal
+- `src/engine/DeliveryRobot.ts` (`DeliveryRobot`) — Autonomous 3D rover hauling ~50% sack per trip and persisting hauling state across reloads
+- `src/engine/farmsteadProps.ts` (`buildFarmsteadAndLandscape`) — Instanced trees, clouds, hay bales, windmill blades, silo, barn, tractor (zero global `PointLight`, full cleanup)
+- `src/engine/proceduralTextures.ts` — Procedural soil, corn stalk/leaf/cob (no edge alpha bleed), corrugated metal, barn wood, meadow, glow sprite, and `ScaleDisplayBoard` textures
+- `src/audio/soundEngine.ts` (`soundEngine`) — Zero-dependency Web Audio synthesizer with suspended-autoplay protection, buffer reuse, and mute sync
+- `src/components/` — `ErrorBoundary.tsx`, `HUD.tsx`, `MobileControls.tsx`, `SupplyTerminalModal.tsx`, `JournalModal.tsx`, `ToastFeed.tsx`
 
 ---
 
 ## 6. SEO Audit Summary
-- Accurate `<title>` (`Every Last Grain — 3D Cornfield Harvesting Browser Game`), `<meta name="description">`, `<meta name="keywords">`, `<meta name="robots">`, Open Graph, Twitter Card, `VideoGame` JSON-LD, `public/robots.txt`, `public/favicon.svg`, `public/og-image.svg`, semantic `<main>`, `<noscript>` fallback, and `three`/`react` chunk splitting are all in place.
+- Accurate `<title>` (`Every Last Grain — 3D Cornfield Harvesting Browser Game`), `<meta name="description">`, `<meta name="keywords">`, `<meta name="robots">`, `<meta name="referrer">`, PNG Open Graph (`og-image.png`, `1200x630`), PNG `apple-touch-icon.png` (`180x180`), Twitter Card, `VideoGame` JSON-LD, `public/robots.txt`, `public/favicon.svg`, semantic `<main>`, `<noscript>` fallback, and `three`/`react` chunk splitting are all verified.

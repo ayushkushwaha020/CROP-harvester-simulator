@@ -31,6 +31,13 @@ export function getVisibleFieldLevels(currentLevel: number): number[] {
   return levels;
 }
 
+const SPATIAL_CELL_SIZE = 2.5;
+const SPATIAL_KEY_STRIDE = 1024;
+
+function spatialKey(cx: number, cz: number): number {
+  return (cx + 512) * SPATIAL_KEY_STRIDE + (cz + 512);
+}
+
 export interface LevelFieldData {
   level: number;
   count: number;
@@ -43,6 +50,7 @@ export interface LevelFieldData {
   biomass: Float32Array;
   totalInitialBiomass: number;
   kgPerBiomass: number;
+  spatialBuckets: Map<number, number[]>;
 }
 
 function pseudoNoise(x: number, z: number): number {
@@ -126,7 +134,8 @@ export class MultiLevelCornfield {
     const biomass = new Float32Array(count);
 
     let totalInitialBiomass = 0;
-    const useSaved = saved && saved.length === count;
+    const useSaved = Array.isArray(saved) && saved.length === count;
+    const spatialBuckets = new Map<number, number[]>();
 
     for (let i = 0; i < count; i++) {
       const c = coords[i];
@@ -136,8 +145,22 @@ export class MultiLevelCornfield {
       stalkPhase[i] = c.phase;
       stalkMaxHeight[i] = c.maxH;
       initialBiomass[i] = c.initBio;
-      biomass[i] = useSaved ? saved[i] : c.initBio;
+      const savedVal = useSaved ? saved[i] : c.initBio;
+      biomass[i] =
+        typeof savedVal === 'number' && Number.isFinite(savedVal) && savedVal >= 0
+          ? Math.min(c.initBio, savedVal)
+          : c.initBio;
       totalInitialBiomass += c.initBio;
+
+      const cx = Math.floor(c.x / SPATIAL_CELL_SIZE);
+      const cz = Math.floor(c.z / SPATIAL_CELL_SIZE);
+      const key = spatialKey(cx, cz);
+      let bucket = spatialBuckets.get(key);
+      if (!bucket) {
+        bucket = [];
+        spatialBuckets.set(key, bucket);
+      }
+      bucket.push(i);
     }
 
     return {
@@ -152,6 +175,7 @@ export class MultiLevelCornfield {
       biomass,
       totalInitialBiomass,
       kgPerBiomass: 0.92 * Math.pow(1.24, level - 1),
+      spatialBuckets,
     };
   }
 
@@ -164,6 +188,17 @@ export class MultiLevelCornfield {
     }
     const cleared = 1 - remaining / data.totalInitialBiomass;
     return Math.max(0, Math.min(100, cleared * 100));
+  }
+
+  public hasRemainingBiomassUpTo(maxLevel: number): boolean {
+    for (let lvl = 1; lvl <= maxLevel; lvl++) {
+      const data = this.levels.get(lvl);
+      if (!data) continue;
+      for (let i = 0; i < data.count; i++) {
+        if (data.biomass[i] > 0.001) return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -180,19 +215,37 @@ export class MultiLevelCornfield {
     return true;
   }
 
-  public getLocalBiomassAt(x: number, z: number): number {
-    const lvl1 = this.levels.get(1);
-    if (!lvl1) return 0;
+  public getLocalBiomassAt(x: number, z: number, maxLevel = TOTAL_FIELD_LEVELS): number {
+    const searchRadius = 2.0;
+    const minCx = Math.floor((x - searchRadius) / SPATIAL_CELL_SIZE);
+    const maxCx = Math.floor((x + searchRadius) / SPATIAL_CELL_SIZE);
+    const minCz = Math.floor((z - searchRadius) / SPATIAL_CELL_SIZE);
+    const maxCz = Math.floor((z + searchRadius) / SPATIAL_CELL_SIZE);
+    const rSq = searchRadius * searchRadius;
+
     let sum = 0;
     let cnt = 0;
-    for (let i = 0; i < lvl1.count; i++) {
-      const d = Math.hypot(lvl1.stalkX[i] - x, lvl1.stalkZ[i] - z);
-      if (d <= 1.6) {
-        sum += lvl1.biomass[i];
-        cnt++;
+    for (let lvl = 1; lvl <= maxLevel; lvl++) {
+      const data = this.levels.get(lvl);
+      if (!data) continue;
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const bucket = data.spatialBuckets.get(spatialKey(cx, cz));
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k++) {
+            const i = bucket[k];
+            const dx = data.stalkX[i] - x;
+            const dz = data.stalkZ[i] - z;
+            if (dx * dx + dz * dz <= rSq) {
+              sum += data.biomass[i];
+              cnt++;
+            }
+          }
+        }
       }
     }
-    return cnt > 0 ? sum / cnt : 0;
+    // If no stalks were generated near this coordinate, never auto-reveal on frame 1
+    return cnt > 0 ? sum / cnt : 1;
   }
 
   public harvestAt(
@@ -205,20 +258,31 @@ export class MultiLevelCornfield {
     const changedByLevel = new Map<number, number[]>();
     if (kgBudget <= 0) return { kgHarvested: 0, changedByLevel };
 
+    const minCx = Math.floor((wx - radius) / SPATIAL_CELL_SIZE);
+    const maxCx = Math.floor((wx + radius) / SPATIAL_CELL_SIZE);
+    const minCz = Math.floor((wz - radius) / SPATIAL_CELL_SIZE);
+    const maxCz = Math.floor((wz + radius) / SPATIAL_CELL_SIZE);
+    const rSq = radius * radius;
+
     // Player can harvest in currentLevel (and any leftover stubble in previous cleared levels)
     const candidates: { level: number; idx: number; dist: number }[] = [];
     for (let lvl = Math.max(1, currentLevel - 1); lvl <= currentLevel; lvl++) {
       const data = this.levels.get(lvl);
       if (!data) continue;
-      for (let i = 0; i < data.count; i++) {
-        if (data.biomass[i] <= 0.001) continue;
-        const dx = data.stalkX[i] - wx;
-        if (dx > radius || dx < -radius) continue;
-        const dz = data.stalkZ[i] - wz;
-        if (dz > radius || dz < -radius) continue;
-        const dist = Math.hypot(dx, dz);
-        if (dist <= radius) {
-          candidates.push({ level: lvl, idx: i, dist });
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const bucket = data.spatialBuckets.get(spatialKey(cx, cz));
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k++) {
+            const i = bucket[k];
+            if (data.biomass[i] <= 0.001) continue;
+            const dx = data.stalkX[i] - wx;
+            const dz = data.stalkZ[i] - wz;
+            const dSq = dx * dx + dz * dz;
+            if (dSq <= rSq) {
+              candidates.push({ level: lvl, idx: i, dist: Math.sqrt(dSq) });
+            }
+          }
         }
       }
     }
@@ -254,29 +318,64 @@ export class MultiLevelCornfield {
   }
 }
 
-export function generateRelics(foundIds: string[]): RelicInstance[] {
+export function generateRelics(
+  foundIds: string[],
+  revealedIds: string[] = [],
+  field?: MultiLevelCornfield,
+): RelicInstance[] {
   const foundSet = new Set(foundIds);
+  const revealedSet = new Set(revealedIds);
   const instances: RelicInstance[] = [];
 
   for (let i = 0; i < RELICS.length; i++) {
     const def = RELICS[i];
+    // Place the first 6 relics in Level 1, and spread the remaining 8 across Levels 2-9
+    const targetLevel = i < 6 ? 1 : Math.min(TOTAL_FIELD_LEVELS, 2 + (i - 6));
+    const { innerHalf, outerHalf } = getLevelBounds(targetLevel);
     const angle = i * 2.3999632 + 0.6;
-    const normR = 0.25 + 0.7 * Math.sqrt((i + 0.5) / RELICS.length);
-    let x = Math.cos(angle) * (HALF_LOT - 3.2) * normR;
-    let z = Math.sin(angle) * (HALF_LOT - 3.2) * normR;
+    const radialFraction = targetLevel === 1 ? 0.28 + 0.64 * Math.sqrt((i + 0.5) / 6) : 0.5;
+    const radius =
+      targetLevel === 1
+        ? (outerHalf - 3.2) * radialFraction
+        : innerHalf + (outerHalf - innerHalf) * radialFraction;
 
-    const distH = Math.hypot(x - HOPPER_POS.x, z - HOPPER_POS.z);
-    if (distH < HOPPER_CLEAR_RADIUS + 3.2) {
+    let x = Math.cos(angle) * radius;
+    let z = Math.sin(angle) * radius;
+
+    if (targetLevel === 1 && Math.hypot(x - HOPPER_POS.x, z - HOPPER_POS.z) < HOPPER_CLEAR_RADIUS + 3.2) {
       x = Math.abs(x) + 4;
       z = Math.abs(z) + 4;
     }
 
+    x = Math.max(-outerHalf + 2.5, Math.min(outerHalf - 2.5, x));
+    z = Math.max(-outerHalf + 2.5, Math.min(outerHalf - 2.5, z));
+
+    // Snap onto a nearby generated stalk if available so it sits genuinely concealed under crops
+    const lvlData = field?.levels.get(targetLevel);
+    if (lvlData && lvlData.count > 0) {
+      let bestIdx = 0;
+      let bestDistSq = Infinity;
+      for (let s = 0; s < lvlData.count; s++) {
+        const dx = lvlData.stalkX[s] - x;
+        const dz = lvlData.stalkZ[s] - z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestIdx = s;
+        }
+      }
+      if (bestDistSq > 1.2 * 1.2) {
+        x = lvlData.stalkX[bestIdx];
+        z = lvlData.stalkZ[bestIdx];
+      }
+    }
+
     instances.push({
       def,
-      x: Math.max(-HALF_LOT + 2.5, Math.min(HALF_LOT - 2.5, x)),
-      z: Math.max(-HALF_LOT + 2.5, Math.min(HALF_LOT - 2.5, z)),
+      x,
+      z,
       collected: foundSet.has(def.id),
-      revealed: false,
+      revealed: foundSet.has(def.id) || revealedSet.has(def.id),
     });
   }
 

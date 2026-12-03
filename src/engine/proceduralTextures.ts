@@ -83,7 +83,7 @@ export function createSoilTextures(): {
   map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(8, 8);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 4;
 
   const bumpMap = new THREE.CanvasTexture(bump);
   bumpMap.wrapS = THREE.RepeatWrapping;
@@ -125,16 +125,8 @@ export function createCornStalkTexture(): THREE.CanvasTexture {
 
 export function createCornLeafTexture(): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(256, 512);
-  ctx.clearRect(0, 0, 256, 512);
 
-  // Realistic broad corn blade with subtle tapered silhouette
-  ctx.beginPath();
-  ctx.moveTo(128, 6); // pointed tip
-  ctx.bezierCurveTo(210, 110, 240, 290, 196, 508);
-  ctx.lineTo(60, 508);
-  ctx.bezierCurveTo(16, 290, 46, 110, 128, 6);
-  ctx.closePath();
-
+  // Fill entire canvas with blade color so UV margins (u=0.15..0.85) & mipmaps never bleed black alpha
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
   grad.addColorStop(0, '#c8b848'); // slightly sun-weathered golden tip
   grad.addColorStop(0.18, '#6fa022');
@@ -142,10 +134,7 @@ export function createCornLeafTexture(): THREE.CanvasTexture {
   grad.addColorStop(0.95, '#3b6112');
   grad.addColorStop(1, '#4c6821');
   ctx.fillStyle = grad;
-  ctx.fill();
-
-  ctx.save();
-  ctx.clip();
+  ctx.fillRect(0, 0, 256, 512);
 
   // Subtle organic blade shading across width
   const sideShade = ctx.createLinearGradient(0, 0, 256, 0);
@@ -160,15 +149,15 @@ export function createCornLeafTexture(): THREE.CanvasTexture {
   // Fine parallel longitudinal leaf veins
   ctx.strokeStyle = 'rgba(210, 236, 128, 0.22)';
   ctx.lineWidth = 1.6;
-  for (let offset = -92; offset <= 92; offset += 7) {
+  for (let offset = -112; offset <= 112; offset += 7) {
     ctx.beginPath();
-    ctx.moveTo(128, 8);
+    ctx.moveTo(128 + offset * 0.2, 0);
     ctx.bezierCurveTo(
-      128 + offset * 1.15,
+      128 + offset * 1.1,
       160,
       128 + offset * 1.05,
       340,
-      128 + offset * 0.7,
+      128 + offset * 0.85,
       512,
     );
     ctx.stroke();
@@ -181,17 +170,15 @@ export function createCornLeafTexture(): THREE.CanvasTexture {
   ribGrad.addColorStop(1, 'rgba(225, 242, 165, 0)');
   ctx.fillStyle = ribGrad;
   ctx.beginPath();
-  ctx.moveTo(128, 16);
+  ctx.moveTo(128, 8);
   ctx.lineTo(137, 512);
   ctx.lineTo(119, 512);
   ctx.closePath();
   ctx.fill();
 
-  ctx.restore();
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -396,6 +383,8 @@ export class ScaleDisplayBoard {
     [this.canvas, this.ctx] = makeCanvas(512, 256);
     this.texture = new THREE.CanvasTexture(this.canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.generateMipmaps = false;
+    this.texture.minFilter = THREE.LinearFilter;
     this.update(0, 1.0, 0);
   }
 
