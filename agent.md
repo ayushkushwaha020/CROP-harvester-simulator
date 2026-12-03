@@ -1,0 +1,85 @@
+# Repository Agent Ledger — Every Last Grain (`CROP-harvester-simulator`)
+
+> Single-file orientation ledger for any AI agent or developer connected to this GitHub repository.
+
+## 1. Repository & Contact Metadata
+- **Project Name:** Every Last Grain — 3D Cornfield Harvesting Browser Game
+- **GitHub Repository:** `https://github.com/ayushkushwaha020/CROP-harvester-simulator`
+- **Remote (`origin`):** `https://github.com/ayushkushwaha020/CROP-harvester-simulator.git`
+- **Active Branch:** `feat/crop-harvester-simulator`
+- **Owner / Maintainer Contact:** `Ayush Kushwaha <ayushkush880@gmail.com>`
+- **Local Workspace Path:** `F:\anti gravity\every-last-grain`
+- **Initial Creation Date:** `2026-12-01` (first GitHub commit pushed `2026-12-03 11:05:02 +0530`)
+
+---
+
+## 2. Commit History & Count
+- **Total Commits:** `2` (initial root commit + this `agent.md` ledger commit)
+- **Recorded History:**
+  1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
+  2. `HEAD` (`docs: add agent.md repository ledger`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added root `agent.md`
+
+---
+
+## 3. Commands Used
+### Dependency Installation & Verification
+```bash
+npm install
+npx tsc -b
+npm run build
+```
+- **Local Development / Preview:**
+  ```bash
+  npm run dev -- --port 5173
+  # Fallback static preview (serves prebuilt dist/ if local Windows Application Control blocks rollup.win32-x64-msvc.node):
+  python -m http.server 5173 --directory dist
+  ```
+
+### Git & GitHub Workflow Commands
+```bash
+git init
+git checkout -b feat/crop-harvester-simulator
+git add .
+git commit -m "feat: initialize Every Last Grain 3D cornfield harvesting simulator"
+git remote add origin https://github.com/ayushkushwaha020/CROP-harvester-simulator.git
+git push -u origin feat/crop-harvester-simulator
+```
+
+---
+
+## 4. Render Deployment Configuration
+- **Recommended Service Type:** **Static Site**
+- **Branch:** `feat/crop-harvester-simulator` (or merge into `main`)
+- **Root Directory:** *(leave blank)*
+- **Build Command:** `npm install && npm run build`
+- **Publish Directory:** `dist`
+- **Alternative Web Service Start Command (if not using Static Site):** `npx serve -s dist -l $PORT`
+
+---
+
+## 5. Tech Stack & Project Structure
+- **Frontend:** React `19.1.0`, TypeScript `~5.8.3`, Tailwind CSS `4.1.7` (`@tailwindcss/vite`), `lucide-react` `0.511.0`
+- **3D Engine:** Three.js `0.176.0` (`EffectComposer`, `RenderPass`, `UnrealBloomPass`, `OutputPass`, `PMREMGenerator`, `InstancedMesh`, custom GPU wind/player-parting shader)
+- **Bundler:** Vite `6.3.5` (chunk splitting configured in `vite.config.ts` for `three` and `react`)
+
+### File & Symbol Map
+- `index.html` — SEO metadata, Open Graph, Twitter Card, `VideoGame` JSON-LD, favicon, and `<noscript>` crawler summary
+- `public/favicon.svg`, `public/og-image.svg`, `public/robots.txt` — Static brand, social card, and crawler assets
+- `vite.config.ts` — Vite + React + Tailwind v4 config with `manualChunks` (`three`, `react`)
+- `src/App.tsx` (`App`) — Main React shell with `<main>` landmark, modals, and HUD wiring
+- `src/types/game.ts` — TypeScript definitions (`PovMode`, `ToolId`, `UpgradeId`, `RobotUpgradeId`, `GameStatsSnapshot`, etc.)
+- `src/data/gameData.ts` — Progression constants (`TOTAL_FIELD_LEVELS = 20`, `FIELD_UNLOCK_COST = 250`, `ROBOT_PURCHASE_COST = 180`), `TOOLS`, `UPGRADES`, `ROBOT_UPGRADES`, `SKILLS`, `RELICS`
+- `src/engine/CornfieldScene.ts` (`CornfieldScene`, `SaveState`) — Main Three.js loop, 1st/2nd/3rd-person POV camera, crosshair ground-ray targeting, 3-field rendering window (`[prev, current, next]`), auto-unlock (`$250`, `"You have unlocked the outer field."`), and `localStorage` persistence (`every_last_grain_multilevel_v1`)
+- `src/engine/cornfield.ts` (`MultiLevelCornfield`, `getLevelBounds`, `getVisibleFieldLevels`, `generateRelics`) — 20 concentric field levels & closest-first swath harvesting
+- `src/engine/cornGeometry.ts` (`buildCornStalkGeometry`, `buildCornLeafCanopyGeometry`, `buildCornCobsAndTasselGeometry`, `injectCornWindShader`) — Realistic jointed stalks, 10-leaf canopies, husked cobs, branched tassels, and GPU wind/parting shader
+- `src/engine/CharacterRig.ts` (`CharacterRig`) — Articulated stylized harvester character (survival backpack with fill gauge, straw hat, jacket, denim jeans, boots, held tools)
+- `src/engine/DeliveryRobot.ts` (`DeliveryRobot`) — Autonomous 3D rover hauling ~50% sack per trip to the checkpoint hopper/mail and returning the completed item to the shop after 2 trips
+- `src/engine/farmsteadProps.ts` (`buildFarmsteadAndLandscape`) — Concrete silo pad, galvanized silo + auger, red barn, parked tractor, hay bales, spinning windmill, treeline, drifting clouds (all hills removed)
+- `src/engine/proceduralTextures.ts` — Procedural soil, corn stalk/leaf/cob, corrugated metal, barn wood, meadow, glow sprite, and `ScaleDisplayBoard` textures
+- `src/audio/soundEngine.ts` (`soundEngine`) — Zero-dependency Web Audio synthesizer
+- `src/components/` — `HUD.tsx`, `SupplyTerminalModal.tsx`, `JournalModal.tsx`, `ToastFeed.tsx`
+
+---
+
+## 6. SEO Audit Summary
+- Accurate `<title>` (`Every Last Grain — 3D Cornfield Harvesting Browser Game`), `<meta name="description">`, `<meta name="keywords">`, `<meta name="robots">`, Open Graph, Twitter Card, `VideoGame` JSON-LD, `public/robots.txt`, `public/favicon.svg`, `public/og-image.svg`, semantic `<main>`, `<noscript>` fallback, and `three`/`react` chunk splitting are all in place.
