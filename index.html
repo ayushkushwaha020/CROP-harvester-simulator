@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Every Last Grain — 3D Cornfield Harvesting Browser Game</title>
+    <meta
+      name="description"
+      content="Play Every Last Grain, a 3D cornfield harvesting incremental browser game with 20 progressive fields, tool upgrades, a delivery robot, skill tree, and 1st/2nd/3rd-person POV."
+    />
+    <meta
+      name="keywords"
+      content="Every Last Grain, 3D browser game, cornfield game, incremental harvesting game, Three.js game, WebGL farming game"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#0c0a09" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Every Last Grain" />
+    <meta property="og:title" content="Every Last Grain — 3D Cornfield Harvesting Browser Game" />
+    <meta
+      property="og:description"
+      content="Clear 20 progressive 3D cornfields, upgrade harvesting gear, deploy a delivery robot, unlock skills, and uncover hidden relics directly in your browser."
+    />
+    <meta property="og:image" content="/og-image.svg" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Every Last Grain — 3D Cornfield Harvesting Browser Game" />
+    <meta
+      name="twitter:description"
+      content="Clear 20 progressive 3D cornfields, upgrade harvesting gear, deploy a delivery robot, and switch between 1st, 2nd, and 3rd-person POV."
+    />
+    <meta name="twitter:image" content="/og-image.svg" />
+
+    <!-- Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Every Last Grain",
+        "description": "A 3D first/second/third-person cornfield harvesting incremental browser game built with Three.js and React.",
+        "genre": ["Incremental", "Simulation", "Farming"],
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "playMode": "SinglePlayer",
+        "gamePlatform": "Web Browser"
+      }
+    </script>
+  </head>
+  <body class="bg-stone-950 text-stone-100 overflow-hidden select-none">
+    <div id="root"></div>
+    <noscript>
+      <section style="padding: 2rem; max-width: 48rem; margin: 0 auto; font-family: system-ui, sans-serif;">
+        <h1>Every Last Grain — 3D Cornfield Harvesting Browser Game</h1>
+        <p>
+          Every Last Grain is an interactive 3D browser game where you harvest towering cornfields,
+          weigh and sell grain at the silo hopper, deploy an automated delivery robot, upgrade tools
+          and skills across 20 progressive fields, and switch between 1st, 2nd, and 3rd-person POV.
+        </p>
+        <p>Please enable JavaScript and WebGL to play in your browser.</p>
+      </section>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

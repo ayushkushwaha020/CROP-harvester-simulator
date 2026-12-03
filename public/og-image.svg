@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2d6aa8" />
+      <stop offset="55%" stop-color="#88b4d8" />
+      <stop offset="100%" stop-color="#f7cb80" />
+    </linearGradient>
+    <linearGradient id="soil" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b2717" />
+      <stop offset="100%" stop-color="#1c120a" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="420" fill="url(#sky)" />
+  <rect y="420" width="1200" height="210" fill="url(#soil)" />
+  <circle cx="960" cy="180" r="68" fill="#fef3c7" opacity="0.9" />
+  <rect x="80" y="90" width="660" height="250" rx="24" fill="#0c0a09" fill-opacity="0.78" stroke="#f59e0b" stroke-opacity="0.6" stroke-width="3" />
+  <text x="125" y="185" fill="#fef3c7" font-family="system-ui, sans-serif" font-size="62" font-weight="900">Every Last Grain</text>
+  <text x="125" y="242" fill="#facc15" font-family="system-ui, sans-serif" font-size="28" font-weight="700">3D Cornfield Harvesting Incremental Game</text>
+  <text x="125" y="295" fill="#d6d3d1" font-family="system-ui, sans-serif" font-size="22">20 Progressive Fields • Delivery Robot • Skill Tree • 1st/2nd/3rd POV</text>
+</svg>
