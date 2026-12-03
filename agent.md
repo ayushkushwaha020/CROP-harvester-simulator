@@ -14,7 +14,7 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `7` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD + FPS/lag optimizations + full council-of-critiques hardening)
+- **Total Commits:** `8` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD + FPS/lag optimizations + council-of-critiques hardening + right-half tap/hold auto-cut mobile controls)
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
@@ -22,7 +22,8 @@
   4. `68fe3b4` | `2026-12-03 12:37 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: add mobile touch controls, pointer-lock fallback, and responsive layout`
   5. `73211eb` | `2026-12-03 12:48 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add fullscreen mode, scalable HUD/joystick, and minimal in-play UI` (fullscreen toggle, adjustable HUD/joystick scaling `70%–130%`, and unobstructed in-play HUD)
   6. `18850a0` | `2026-12-03 12:56 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `perf: optimize corn geometry, wind shader, shadows, and per-frame loops` (reduced stalk/leaf tris, removed EffectComposer passes, tuned shadows/pixelRatio)
-  7. `HEAD` (`fix: resolve council review gameplay, WebGL, mobile UX, and security findings`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Fixed pause HUD z-index & mobile modal scrolling, hybrid touch-laptop pointer lock, `localStorage` sanitization, WebGL context-loss & `ErrorBoundary`, GPU disposal leaks, instanced prop batching & wind shader `begin_vertex`, spatial-grid harvesting, audio autoplay/buffer reuse, Level 20 completion & unlock softlock guard, PNG OG/touch icons, and `render.yaml`
+  7. `f3d6a94` | `2026-12-03 20:57 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: resolve council review gameplay, WebGL, mobile UX, and security findings`
+  8. `HEAD` (`feat: replace mobile Cut button with right-half tap/hold auto-cut & look`) | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Removed on-screen Cut button; right-half tap toggles continuous auto-cut and press-and-hold cuts while rotating camera
 
 ---
 

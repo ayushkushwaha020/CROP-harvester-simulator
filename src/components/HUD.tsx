@@ -454,7 +454,7 @@ export const HUD: React.FC<HUDProps> = ({
                     <span className="font-bold text-amber-300">Swipe Screen</span> — Look &amp; Aim
                   </div>
                   <div className="rounded-lg bg-stone-900/90 px-2.5 py-1.5">
-                    <span className="font-bold text-amber-300">Hold Cut</span> — Harvest Corn
+                    <span className="font-bold text-amber-300">Tap / Hold Right</span> — Auto-Cut &amp; Look
                   </div>
                   <div className="rounded-lg bg-stone-900/90 px-2.5 py-1.5">
                     <span className="font-bold text-emerald-300">Silo Prompt</span> — Sell Grain
