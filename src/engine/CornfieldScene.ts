@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { soundEngine } from '../audio/soundEngine';
 import {
   FIELD_UNLOCK_COST,
@@ -92,8 +88,6 @@ const SAVE_KEY = 'every_last_grain_multilevel_v1';
 export class CornfieldScene {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
-  private composer: EffectComposer | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private animFrameId = 0;
@@ -212,6 +206,8 @@ export class CornfieldScene {
   private baronAccumulator = 0;
   private saveTimer = 0;
   private uiSyncTimer = 0;
+  private relicCheckTimer = 0;
+  private pollenTimer = 0;
   private clearedPctCache = 0;
 
   // Callbacks to React UI
@@ -271,11 +267,11 @@ export class CornfieldScene {
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio || 1, this.isLowPowerMobile ? 1.5 : 2),
+      Math.min(window.devicePixelRatio || 1, this.isLowPowerMobile ? 1.15 : 1.5),
     );
     this.renderer.setSize(viewW, viewH);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     container.appendChild(this.renderer.domElement);
@@ -283,22 +279,9 @@ export class CornfieldScene {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0xedd19b, 0.005);
 
-    this.camera = new THREE.PerspectiveCamera(68, viewW / viewH, 0.1, 450);
+    this.camera = new THREE.PerspectiveCamera(68, viewW / viewH, 0.1, 400);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
-
-    if (!this.isLowPowerMobile) {
-      this.composer = new EffectComposer(this.renderer);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(viewW, viewH),
-        0.14,
-        0.35,
-        0.94,
-      );
-      this.composer.addPass(this.bloomPass);
-      this.composer.addPass(new OutputPass());
-    }
 
     this.buildSkyAndLights();
     this.buildGroundAndFence();
@@ -472,7 +455,7 @@ export class CornfieldScene {
     const sun = new THREE.DirectionalLight(0xffe0a3, 2.25);
     sun.position.copy(sunDir).multiplyScalar(62);
     sun.castShadow = true;
-    const shadowSize = this.isLowPowerMobile ? 1024 : 2048;
+    const shadowSize = this.isLowPowerMobile ? 512 : 1024;
     sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.near = 10;
     sun.shadow.camera.far = 160;
@@ -606,7 +589,6 @@ export class CornfieldScene {
     const leafTex = createCornLeafTexture();
     this.leafMat = new THREE.MeshStandardMaterial({
       map: leafTex,
-      alphaTest: 0.35,
       vertexColors: true,
       roughness: 0.68,
       side: THREE.DoubleSide,
@@ -654,11 +636,11 @@ export class CornfieldScene {
       if (!data || data.count === 0) continue;
 
       const stalkMesh = new THREE.InstancedMesh(this.stalkGeo, this.stalkMat, data.count);
-      stalkMesh.castShadow = true;
+      stalkMesh.castShadow = false;
       stalkMesh.receiveShadow = true;
 
       const leafMesh = new THREE.InstancedMesh(this.leafGeo, this.leafMat, data.count);
-      leafMesh.castShadow = !this.isLowPowerMobile;
+      leafMesh.castShadow = false;
       leafMesh.receiveShadow = true;
 
       const cobMesh = new THREE.InstancedMesh(this.cobGeo, this.cobMat, data.count);
@@ -718,7 +700,7 @@ export class CornfieldScene {
 
     this.dummy.position.set(wx, 0, wz);
     this.dummy.rotation.set(0, yaw, 0);
-    this.dummy.scale.set(0.95 + ratio * 0.22, height, 0.95 + ratio * 0.22);
+    this.dummy.scale.set(1.18 + ratio * 0.28, height, 1.18 + ratio * 0.28);
     this.dummy.updateMatrix();
     slot.stalkMesh.setMatrixAt(idx, this.dummy.matrix);
     slot.leafMesh.setMatrixAt(idx, this.dummy.matrix);
@@ -735,7 +717,7 @@ export class CornfieldScene {
   }
 
   private buildAmbientPollen() {
-    const count = 360;
+    const count = this.isLowPowerMobile ? 80 : 140;
     const positions = new Float32Array(count * 3);
     this.pollenBasePos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -1372,8 +1354,6 @@ export class CornfieldScene {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer?.setSize(w, h);
-    this.bloomPass?.setSize(w, h);
   };
 
   private bindEvents() {
@@ -1398,7 +1378,6 @@ export class CornfieldScene {
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
     window.removeEventListener('resize', this.onResize);
     this.saveGame();
-    this.composer?.dispose();
     this.renderer.dispose();
     if (this.renderer.domElement.parentElement === this.container) {
       this.container.removeChild(this.renderer.domElement);
@@ -1430,7 +1409,7 @@ export class CornfieldScene {
       bagRatio: this.bagKg / Math.max(0.1, this.getBagCapacity()),
       pitch: this.pitch,
     });
-    this.updateRelics(elapsed);
+    this.updateRelics(dt, elapsed);
     this.updateParticles(dt);
     this.updateAtmosphere(dt, elapsed);
 
@@ -1441,16 +1420,12 @@ export class CornfieldScene {
     }
 
     this.uiSyncTimer += dt;
-    if (this.uiSyncTimer > 0.08) {
+    if (this.uiSyncTimer > 0.15) {
       this.uiSyncTimer = 0;
       this.emitStats();
     }
 
-    if (this.composer) {
-      this.composer.render();
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    this.renderer.render(this.scene, this.camera);
   };
 
   private updateRobot(dt: number, elapsed: number) {
@@ -1511,14 +1486,18 @@ export class CornfieldScene {
       this.clearedPctCache,
     );
 
-    const posAttr = this.pollenPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
-    const arr = posAttr.array as Float32Array;
-    for (let i = 0; i < arr.length; i += 3) {
-      arr[i] = this.pollenBasePos[i] + Math.sin(elapsed * 0.55 + i) * 0.9;
-      arr[i + 1] = this.pollenBasePos[i + 1] + Math.cos(elapsed * 0.7 + i * 0.3) * 0.25;
-      arr[i + 2] = this.pollenBasePos[i + 2] + Math.cos(elapsed * 0.48 + i * 0.7) * 0.9;
+    this.pollenTimer += dt;
+    if (!this.isLowPowerMobile && this.pollenTimer > 0.05) {
+      this.pollenTimer = 0;
+      const posAttr = this.pollenPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const arr = posAttr.array as Float32Array;
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i] = this.pollenBasePos[i] + Math.sin(elapsed * 0.55 + i) * 0.9;
+        arr[i + 1] = this.pollenBasePos[i + 1] + Math.cos(elapsed * 0.7 + i * 0.3) * 0.25;
+        arr[i + 2] = this.pollenBasePos[i + 2] + Math.cos(elapsed * 0.48 + i * 0.7) * 0.9;
+      }
+      posAttr.needsUpdate = true;
     }
-    posAttr.needsUpdate = true;
   }
 
   private updateTimers(dt: number) {
@@ -1804,8 +1783,11 @@ export class CornfieldScene {
     }
   }
 
-  private updateRelics(elapsed: number) {
+  private updateRelics(dt: number, elapsed: number) {
     const hasSense = (this.skills.exp_sense || 0) >= 1;
+    this.relicCheckTimer += dt;
+    const shouldCheckBiomass = this.relicCheckTimer >= 0.3;
+    if (shouldCheckBiomass) this.relicCheckTimer = 0;
 
     for (const r of this.relics) {
       if (r.collected) continue;
@@ -1814,9 +1796,9 @@ export class CornfieldScene {
 
       entry.beacon.visible = hasSense;
 
-      const localBio = this.field.getLocalBiomassAt(r.x, r.z);
-      if (localBio <= 0.22) {
-        if (!r.revealed) {
+      if (!r.revealed && shouldCheckBiomass) {
+        const localBio = this.field.getLocalBiomassAt(r.x, r.z);
+        if (localBio <= 0.22) {
           r.revealed = true;
           this.onToast({
             title: `Uncovered ${r.def.name}!`,
@@ -1824,6 +1806,9 @@ export class CornfieldScene {
             tone: 'amber',
           });
         }
+      }
+
+      if (r.revealed) {
         entry.group.visible = true;
         entry.group.rotation.y = elapsed * 1.8;
         entry.group.position.y = 0.38 + Math.sin(elapsed * 3) * 0.09;

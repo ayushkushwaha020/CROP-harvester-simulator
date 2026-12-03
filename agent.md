@@ -14,13 +14,14 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `5` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD)
+- **Total Commits:** `6` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD + FPS/lag performance optimizations)
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
   3. `25e8137` | `2026-12-03 11:51 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add AGENTS.md and update agent.md ledger`
   4. `68fe3b4` | `2026-12-03 12:37 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: add mobile touch controls, pointer-lock fallback, and responsive layout`
-  5. `HEAD` (`feat: add fullscreen mode, scalable HUD/joystick, and minimal in-play UI`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added fullscreen toggle, adjustable HUD/joystick scaling (`70%–130%`), and unobstructed in-play HUD
+  5. `73211eb` | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add fullscreen mode, scalable HUD/joystick, and minimal in-play UI` (fullscreen toggle, adjustable HUD/joystick scaling `70%–130%`, and unobstructed in-play HUD)
+  6. `HEAD` (`perf: optimize corn geometry, wind shader, shadows, and per-frame loops`) | `2026-12-03` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Reduced stalk/leaf triangle count, eliminated `alphaTest` and `inverse(mat3)` in wind shader, removed EffectComposer post-processing overhead, tuned shadows/pixel ratio, and throttled relic/pollen/UI updates for smooth mobile & desktop FPS
 
 ---
 

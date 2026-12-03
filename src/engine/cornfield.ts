@@ -79,10 +79,10 @@ export class MultiLevelCornfield {
 
   private buildLevel(level: number, saved?: number[]): LevelFieldData {
     const { innerHalf, outerHalf } = getLevelBounds(level);
-    // Target ~1,200 - 1,800 stalks per ring level so 3 rendered levels stay ultra-fast (<4,800 stalks)
+    // Target ~950 stalks in L1 and ~720 per outer ring so 3 rendered levels stay < 2,400 total stalks
     const ringArea = Math.pow(outerHalf * 2, 2) - Math.pow(innerHalf * 2, 2);
-    const targetCount = level === 1 ? 2100 : 1450;
-    const step = Math.max(0.92, Math.sqrt(ringArea / targetCount));
+    const targetCount = level === 1 ? 950 : 720;
+    const step = Math.max(1.22, Math.sqrt(ringArea / targetCount));
 
     const coords: { x: number; z: number; yaw: number; phase: number; initBio: number; maxH: number }[] = [];
 
@@ -212,7 +212,11 @@ export class MultiLevelCornfield {
       if (!data) continue;
       for (let i = 0; i < data.count; i++) {
         if (data.biomass[i] <= 0.001) continue;
-        const dist = Math.hypot(data.stalkX[i] - wx, data.stalkZ[i] - wz);
+        const dx = data.stalkX[i] - wx;
+        if (dx > radius || dx < -radius) continue;
+        const dz = data.stalkZ[i] - wz;
+        if (dz > radius || dz < -radius) continue;
+        const dist = Math.hypot(dx, dz);
         if (dist <= radius) {
           candidates.push({ level: lvl, idx: i, dist });
         }
