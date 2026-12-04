@@ -36,13 +36,20 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const lookMovedDist = useRef<number>(0);
   const lookIsRightHalf = useRef<boolean>(false);
   const autoCutRef = useRef<boolean>(false);
+  const holdCutRef = useRef<boolean>(false);
+  const lastRightTapTime = useRef<number>(0);
+
+  const onTouchMoveRef = useRef(onTouchMove);
+  const onTouchHarvestRef = useRef(onTouchHarvest);
+  onTouchMoveRef.current = onTouchMove;
+  onTouchHarvestRef.current = onTouchHarvest;
 
   useEffect(() => {
     return () => {
-      onTouchMove(0, 0);
-      onTouchHarvest(false);
+      onTouchMoveRef.current(0, 0);
+      onTouchHarvestRef.current(false);
     };
-  }, [onTouchMove, onTouchHarvest]);
+  }, []);
 
   const baseSize = Math.round(104 * hudScale);
   const knobSize = Math.round(42 * hudScale);
@@ -115,8 +122,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const isRight = touch.clientX >= window.innerWidth * 0.5;
     lookIsRightHalf.current = isRight;
     if (isRight) {
+      holdCutRef.current = true;
       setHoldCut(true);
-      onTouchHarvest(true);
+      onTouchHarvestRef.current(true);
     }
   };
 
@@ -142,18 +150,24 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     for (let i = 0; i < e.changedTouches.length; i++) {
       if (e.changedTouches[i].identifier === lookTouchId.current) {
         lookTouchId.current = null;
-        const elapsed = performance.now() - lookStartTime.current;
+        const now = performance.now();
+        const elapsed = now - lookStartTime.current;
         const isTap = lookMovedDist.current < 14 && elapsed < 280;
 
         if (lookIsRightHalf.current && isTap) {
-          const next = !autoCutRef.current;
+          // Double-tap keeps auto-cut ON; only a deliberate single tap (>400ms later) toggles it OFF
+          const isDoubleTap = now - lastRightTapTime.current < 400;
+          lastRightTapTime.current = now;
+          const next = isDoubleTap ? true : !autoCutRef.current;
           autoCutRef.current = next;
+          holdCutRef.current = false;
           setAutoCut(next);
           setHoldCut(false);
-          onTouchHarvest(next);
+          onTouchHarvestRef.current(next);
         } else {
+          holdCutRef.current = false;
           setHoldCut(false);
-          onTouchHarvest(autoCutRef.current);
+          onTouchHarvestRef.current(autoCutRef.current);
         }
         lookIsRightHalf.current = false;
         break;
@@ -174,18 +188,34 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         onTouchCancel={handleLookEnd}
       />
 
-      {/* Subtle cutting status indicator */}
+      {/* Subtle cutting status indicator (tappable to stop auto-cut) */}
       {isCuttingActive && (
-        <div
-          className="pointer-events-none fixed z-20 flex items-center gap-1 rounded-full border border-amber-400/50 bg-stone-950/70 px-2.5 py-1 text-[10px] font-bold text-amber-300 backdrop-blur-sm"
+        <button
+          type="button"
+          onTouchStart={(e) => {
+            e.stopPropagation();
+            autoCutRef.current = false;
+            holdCutRef.current = false;
+            setAutoCut(false);
+            setHoldCut(false);
+            onTouchHarvestRef.current(false);
+          }}
+          onClick={() => {
+            autoCutRef.current = false;
+            holdCutRef.current = false;
+            setAutoCut(false);
+            setHoldCut(false);
+            onTouchHarvestRef.current(false);
+          }}
+          className="pointer-events-auto fixed z-20 flex items-center gap-1 rounded-full border border-amber-400/50 bg-stone-950/70 px-2.5 py-1 text-[10px] font-bold text-amber-300 backdrop-blur-sm"
           style={{
             right: 'max(1rem, env(safe-area-inset-right))',
             top: 'max(4rem, calc(env(safe-area-inset-top) + 3.2rem))',
           }}
         >
           <Scissors className="h-3 w-3" />
-          {autoCut ? 'AUTO-CUT (TAP RIGHT TO STOP)' : 'CUTTING'}
-        </div>
+          {autoCut ? 'AUTO-CUT (TAP TO STOP)' : 'CUTTING'}
+        </button>
       )}
 
       {/* Left Virtual Movement Joystick */}

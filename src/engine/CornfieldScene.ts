@@ -196,6 +196,8 @@ export class CornfieldScene {
   private touchMoveY = 0;
   private touchHarvesting = false;
   private isDiggingInput = false;
+  private dragOrbitActive = false;
+  private autoHarvest = false;
   private verticalVel = 0;
   private grounded = true;
   private walkBobPhase = 0;
@@ -1379,6 +1381,8 @@ export class CornfieldScene {
     if (open) {
       this.keys.clear();
       this.isDiggingInput = false;
+      this.dragOrbitActive = false;
+      this.autoHarvest = false;
       this.touchHarvesting = false;
     }
     this.emitStats();
@@ -1452,6 +1456,8 @@ export class CornfieldScene {
     this.touchMoveY = 0;
     this.touchHarvesting = false;
     this.isDiggingInput = false;
+    this.dragOrbitActive = false;
+    this.autoHarvest = false;
     this.keys.clear();
     if (document.pointerLockElement === this.renderer.domElement) {
       document.exitPointerLock?.();
@@ -1674,6 +1680,28 @@ export class CornfieldScene {
     }
 
     if (this.modalOpen) return;
+
+    if (code === 'Escape' && this.touchPlayActive) {
+      this.exitPointerLock();
+      return;
+    }
+    if (code === 'KeyV') {
+      this.cyclePovMode();
+      return;
+    }
+    if (code === 'Digit1') {
+      this.setPovMode('first');
+      return;
+    }
+    if (code === 'Digit2') {
+      this.setPovMode('second');
+      return;
+    }
+    if (code === 'Digit3') {
+      this.setPovMode('third');
+      return;
+    }
+
     this.keys.add(code);
 
     if (!this.isActivePlay()) return;
@@ -1682,14 +1710,6 @@ export class CornfieldScene {
       this.sellBagAtHopper();
     } else if (code === 'KeyQ') {
       this.triggerFrenzy();
-    } else if (code === 'KeyV') {
-      this.cyclePovMode();
-    } else if (code === 'Digit1') {
-      this.setPovMode('first');
-    } else if (code === 'Digit2') {
-      this.setPovMode('second');
-    } else if (code === 'Digit3') {
-      this.setPovMode('third');
     } else if (code === 'Space' && this.grounded) {
       this.verticalVel = 5.6;
       this.grounded = false;
@@ -1701,14 +1721,15 @@ export class CornfieldScene {
   };
 
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.pointerLocked || this.modalOpen) return;
+    if (this.modalOpen) return;
+    if (!this.pointerLocked && !this.dragOrbitActive) return;
     const sens = 0.0021;
     this.yaw -= e.movementX * sens;
     this.pitch = Math.max(-Math.PI * 0.42, Math.min(Math.PI * 0.4, this.pitch - e.movementY * sens));
   };
 
   private onWheel = (e: WheelEvent) => {
-    if (!this.pointerLocked || this.modalOpen) return;
+    if ((!this.pointerLocked && !this.touchPlayActive) || this.modalOpen) return;
     this.pitch = Math.max(
       -Math.PI * 0.42,
       Math.min(Math.PI * 0.4, this.pitch - Math.sign(e.deltaY) * 0.055),
@@ -1717,14 +1738,30 @@ export class CornfieldScene {
 
   private onMouseDown = (e: MouseEvent) => {
     soundEngine.unlock();
-    if (e.button === 0 && this.pointerLocked && !this.modalOpen) {
+    if (e.button !== 0 || this.modalOpen) return;
+    if (this.pointerLocked) {
       this.isDiggingInput = true;
+    } else if (
+      this.touchPlayActive &&
+      !this.isTouchDevice &&
+      e.target === this.renderer.domElement
+    ) {
+      // Allow continuous cutting & camera drag-look even without pointer lock
+      this.isDiggingInput = true;
+      this.dragOrbitActive = true;
     }
+  };
+
+  private onDblClick = (e: MouseEvent) => {
+    if (this.modalOpen || this.isTouchDevice || !this.isActivePlay()) return;
+    if (!this.pointerLocked && e.target !== this.renderer.domElement) return;
+    this.autoHarvest = !this.autoHarvest;
   };
 
   private onMouseUp = (e: MouseEvent) => {
     if (e.button === 0) {
       this.isDiggingInput = false;
+      this.dragOrbitActive = false;
     }
   };
 
@@ -1747,6 +1784,8 @@ export class CornfieldScene {
   private onWindowBlur = () => {
     this.keys.clear();
     this.isDiggingInput = false;
+    this.dragOrbitActive = false;
+    this.autoHarvest = false;
     this.touchHarvesting = false;
     this.touchMoveX = 0;
     this.touchMoveY = 0;
@@ -1790,6 +1829,7 @@ export class CornfieldScene {
     window.addEventListener('wheel', this.onWheel, { passive: true });
     window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('mouseup', this.onMouseUp);
+    this.renderer.domElement.addEventListener('dblclick', this.onDblClick);
     window.addEventListener('blur', this.onWindowBlur);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
@@ -1817,6 +1857,7 @@ export class CornfieldScene {
     window.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('mousedown', this.onMouseDown);
     window.removeEventListener('mouseup', this.onMouseUp);
+    this.renderer.domElement.removeEventListener('dblclick', this.onDblClick);
     window.removeEventListener('blur', this.onWindowBlur);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
@@ -2193,7 +2234,10 @@ export class CornfieldScene {
 
   private updateHarvesting(dt: number, elapsed: number) {
     const activeInput =
-      (this.isDiggingInput || this.keys.has('KeyE') || this.touchHarvesting) &&
+      (this.isDiggingInput ||
+        this.autoHarvest ||
+        this.keys.has('KeyE') ||
+        this.touchHarvesting) &&
       this.isActivePlay();
     const cap = this.getBagCapacity();
     const spaceInBag = Math.max(0, cap - this.bagKg);

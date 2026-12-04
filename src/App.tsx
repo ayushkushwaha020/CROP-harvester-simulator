@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from './audio/soundEngine';
 import { HUD } from './components/HUD';
 import { JournalModal } from './components/JournalModal';
@@ -215,6 +215,22 @@ export function App() {
     }
   };
 
+  const handleTouchMove = useCallback((x: number, y: number) => {
+    sceneRef.current?.setTouchMove(x, y);
+  }, []);
+  const handleTouchLook = useCallback((dx: number, dy: number) => {
+    sceneRef.current?.addTouchLook(dx, dy);
+  }, []);
+  const handleTouchHarvest = useCallback((active: boolean) => {
+    sceneRef.current?.setTouchHarvest(active);
+  }, []);
+  const handleJump = useCallback(() => {
+    sceneRef.current?.triggerJump();
+  }, []);
+  const handleTriggerFrenzy = useCallback(() => {
+    sceneRef.current?.triggerFrenzy();
+  }, []);
+
   return (
     <main className="relative h-[100dvh] w-screen overflow-hidden bg-stone-950">
       <div ref={mountRef} className="h-full w-full touch-none" aria-label="3D Cornfield Viewport" />
@@ -254,11 +270,11 @@ export function App() {
         <MobileControls
           stats={stats}
           hudScale={hudScale}
-          onTouchMove={(x, y) => sceneRef.current?.setTouchMove(x, y)}
-          onTouchLook={(dx, dy) => sceneRef.current?.addTouchLook(dx, dy)}
-          onTouchHarvest={(active) => sceneRef.current?.setTouchHarvest(active)}
-          onJump={() => sceneRef.current?.triggerJump()}
-          onTriggerFrenzy={() => sceneRef.current?.triggerFrenzy()}
+          onTouchMove={handleTouchMove}
+          onTouchLook={handleTouchLook}
+          onTouchHarvest={handleTouchHarvest}
+          onJump={handleJump}
+          onTriggerFrenzy={handleTriggerFrenzy}
         />
       )}
 

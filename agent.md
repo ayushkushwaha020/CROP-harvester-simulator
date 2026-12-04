@@ -14,7 +14,7 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `8` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD + FPS/lag optimizations + council-of-critiques hardening + right-half tap/hold auto-cut mobile controls)
+- **Total Commits:** `9` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD + FPS/lag optimizations + council-of-critiques hardening + right-half tap/hold auto-cut mobile controls + continuous cutting & drag-orbit fix)
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
@@ -23,7 +23,8 @@
   5. `73211eb` | `2026-12-03 12:48 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add fullscreen mode, scalable HUD/joystick, and minimal in-play UI` (fullscreen toggle, adjustable HUD/joystick scaling `70%–130%`, and unobstructed in-play HUD)
   6. `18850a0` | `2026-12-03 12:56 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `perf: optimize corn geometry, wind shader, shadows, and per-frame loops` (reduced stalk/leaf tris, removed EffectComposer passes, tuned shadows/pixelRatio)
   7. `f3d6a94` | `2026-12-03 20:57 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: resolve council review gameplay, WebGL, mobile UX, and security findings`
-  8. `HEAD` (`feat: replace mobile Cut button with right-half tap/hold auto-cut & look`) | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Removed on-screen Cut button; right-half tap toggles continuous auto-cut and press-and-hold cuts while rotating camera
+  8. `0282724` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: replace mobile Cut button with right-half tap/hold auto-cut & look`
+  9. `HEAD` (`fix: fix continuous cutting on tap/hold, double-click, and drag-orbit`) | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Stabilized `MobileControls` callbacks in `App.tsx` to eliminate 150ms cut/move resets, kept double-tap auto-cut active without requiring extra taps, and added desktop non-pointer-locked drag-orbit + click-and-hold/double-click continuous cutting in `CornfieldScene.ts`
 
 ---
 
