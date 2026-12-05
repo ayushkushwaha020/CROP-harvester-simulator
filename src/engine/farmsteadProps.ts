@@ -407,21 +407,21 @@ export function buildFarmsteadAndLandscape(scene: THREE.Scene): AnimatedFarmProp
     if (tx < -18 && tz < -18) continue;
     treePlacements.push({ x: tx, z: tz, scale: 0.85 + ((i * 7) % 10) * 0.09 });
   }
-  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.35, 2.4, 6);
-  const crownGeo = new THREE.DodecahedronGeometry(1.75, 1);
+  const trunkGeo = new THREE.BoxGeometry(0.54, 2.5, 0.54);
+  const crownGeo = new THREE.BoxGeometry(2.6, 2.1, 2.6);
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treePlacements.length);
   const crownInst = new THREE.InstancedMesh(crownGeo, treeCrownMat, treePlacements.length);
   trunkInst.frustumCulled = false;
   crownInst.frustumCulled = false;
   for (let i = 0; i < treePlacements.length; i++) {
     const t = treePlacements[i];
-    instDummy.rotation.set(0, i * 0.7, 0);
+    instDummy.rotation.set(0, (i % 4) * (Math.PI * 0.25), 0);
     instDummy.scale.set(t.scale, t.scale, t.scale);
-    instDummy.position.set(t.x, 1.2 * t.scale, t.z);
+    instDummy.position.set(t.x, 1.25 * t.scale, t.z);
     instDummy.updateMatrix();
     trunkInst.setMatrixAt(i, instDummy.matrix);
 
-    instDummy.position.set(t.x, 3.3 * t.scale, t.z);
+    instDummy.position.set(t.x, 3.35 * t.scale, t.z);
     instDummy.updateMatrix();
     crownInst.setMatrixAt(i, instDummy.matrix);
   }
@@ -430,16 +430,16 @@ export function buildFarmsteadAndLandscape(scene: THREE.Scene): AnimatedFarmProp
   scene.add(trunkInst, crownInst);
   createdObjects.push(trunkInst, crownInst);
 
-  // --- 6. Drifting Sunlit Clouds (56 puffs -> 1 InstancedMesh) ---
+  // --- 6. Drifting Minecraft-Style Voxel Clouds (56 blocks -> 1 InstancedMesh) ---
   const clouds = new THREE.Group();
   createdObjects.push(clouds);
-  const cloudMat = new THREE.MeshBasicMaterial({
-    color: 0xfff7e6,
+  const cloudMat = new THREE.MeshLambertMaterial({
+    color: 0xfffbeb,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.84,
     depthWrite: false,
   });
-  const puffGeo = new THREE.SphereGeometry(1, 10, 8);
+  const puffGeo = new THREE.BoxGeometry(1, 1, 1);
   const puffMesh = new THREE.InstancedMesh(puffGeo, cloudMat, 14 * 4);
   puffMesh.frustumCulled = false;
   let puffIdx = 0;
@@ -455,7 +455,7 @@ export function buildFarmsteadAndLandscape(scene: THREE.Scene): AnimatedFarmProp
         cz + ((p * 3) % 3) - 1,
       );
       instDummy.rotation.set(0, 0, 0);
-      instDummy.scale.set(baseR * 1.8, baseR * 0.55, baseR * 1.2);
+      instDummy.scale.set(baseR * 2.2, 1.45, baseR * 1.45);
       instDummy.updateMatrix();
       puffMesh.setMatrixAt(puffIdx++, instDummy.matrix);
     }

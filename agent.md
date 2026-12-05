@@ -14,7 +14,7 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `11`
+- **Total Commits:** `12`
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
@@ -26,7 +26,8 @@
   8. `0282724` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: replace mobile Cut button with right-half tap/hold auto-cut & look`
   9. `9889d41` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: fix continuous cutting on tap/hold, double-click, and drag-orbit`
   10. `ac70122` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add README.md with live Render game link`
-  11. `HEAD` (`feat: add 4 switchable characters, crisp plaid textures, rare crops, crow flocks, grain orders, fever & yard upgrades`) | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added 4 live-switchable farmer characters (`CharacterRig`), `soilBump` relief map fix, Starlight & Crimson rare crops, `CrowFlockManager` hazard/reward loop, timed Grain Orders + `1x–3x` Fever Multiplier, camera shake, target crop HUD bar, and 3D Farmstead Yard Upgrades (`grainDryer`, `turboAuger`, `coopTruck`)
+  11. `564ba83` | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add 4 switchable characters, crisp plaid textures, rare crops, crow flocks, grain orders, fever & yard upgrades`
+  12. `HEAD` (`style: upgrade farmstead trees & clouds to crisp voxel blocks + 2048px shadows`) | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Replaced smooth tree crowns & clouds with Minecraft/Roblox `BoxGeometry` voxel blocks and upgraded desktop sun shadow map to `2048px`
 
 ---
 

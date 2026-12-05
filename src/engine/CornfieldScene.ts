@@ -778,7 +778,7 @@ export class CornfieldScene {
     const sun = new THREE.DirectionalLight(0xffe0a3, 2.25);
     sun.position.copy(sunDir).multiplyScalar(62);
     sun.castShadow = true;
-    const shadowSize = this.isLowPowerMobile ? 512 : 1024;
+    const shadowSize = this.isLowPowerMobile ? 512 : 2048;
     sun.shadow.mapSize.set(shadowSize, shadowSize);
     sun.shadow.camera.near = 10;
     sun.shadow.camera.far = 160;
