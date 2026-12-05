@@ -1,4 +1,7 @@
 import {
+  CharacterDef,
+  CharacterId,
+  CropKind,
   RelicDef,
   RobotUpgradeDef,
   RobotUpgradeId,
@@ -8,7 +11,80 @@ import {
   ToolId,
   UpgradeDef,
   UpgradeId,
+  YardUpgradeDef,
+  YardUpgradeId,
 } from '../types/game';
+
+export const CHARACTERS: CharacterDef[] = [
+  {
+    id: 'classic_farmer',
+    name: 'Sunny Homestead',
+    tagline: 'Plaid ochre flannel, indigo denim overalls, and golden straw sunhat.',
+    jacketColor: 0xb45309,
+    shirtColor: 0xfef3c7,
+    pantsColor: 0x1e3a5f,
+    hatColor: 0xeab308,
+    bandColor: 0x991b1b,
+    skinColor: 0xf2bfa0,
+    hairColor: 0x3b2314,
+    packColor: 0x3f6212,
+    swatchHex: '#d97706',
+    hatStyle: 'sunhat',
+  },
+  {
+    id: 'prairie_ranger',
+    name: 'Prairie Ranger',
+    tagline: 'Forest-green field coat, tan trail trousers, and wide-brim campaign hat.',
+    jacketColor: 0x15803d,
+    shirtColor: 0xe2e8f0,
+    pantsColor: 0x78552b,
+    hatColor: 0x6b4c2e,
+    bandColor: 0xf59e0b,
+    skinColor: 0xe5aa88,
+    hairColor: 0x1f2937,
+    packColor: 0x713f12,
+    swatchHex: '#16a34a',
+    hatStyle: 'ranger',
+  },
+  {
+    id: 'golden_baron',
+    name: 'Harvest Ace',
+    tagline: 'Crimson varsity jacket, charcoal work pants, aviator visor & peaked cap.',
+    jacketColor: 0xb91c1c,
+    shirtColor: 0xfffbeb,
+    pantsColor: 0x1f2937,
+    hatColor: 0x991b1b,
+    bandColor: 0xfacc15,
+    skinColor: 0xd19471,
+    hairColor: 0x0f172a,
+    packColor: 0x451a03,
+    swatchHex: '#dc2626',
+    hatStyle: 'cap',
+  },
+  {
+    id: 'cyber_agronomist',
+    name: 'Bio-Agri Cadet',
+    tagline: 'High-vis slate & teal harvest rig with glowing holographic visor.',
+    jacketColor: 0x0f766e,
+    shirtColor: 0xa5f3fc,
+    pantsColor: 0x0f172a,
+    hatColor: 0x0284c7,
+    bandColor: 0x22d3ee,
+    skinColor: 0xf5cfb8,
+    hairColor: 0x312e81,
+    packColor: 0x1e293b,
+    swatchHex: '#06b6d4',
+    hatStyle: 'visor',
+  },
+];
+
+export const CHARACTER_MAP: Record<CharacterId, CharacterDef> = CHARACTERS.reduce(
+  (acc, c) => {
+    acc[c.id] = c;
+    return acc;
+  },
+  {} as Record<CharacterId, CharacterDef>,
+);
 
 export const TOTAL_FIELD_LEVELS = 20; // >= 18 progressive levels
 export const FIELD_UNLOCK_COST = 250; // $250 (not $2,000)
@@ -145,6 +221,53 @@ export function getUpgradeCost(
 ): number {
   return Math.round(def.baseCost * Math.pow(def.costScale, currentLevel));
 }
+
+export const YARD_UPGRADES: YardUpgradeDef[] = [
+  {
+    id: 'grainDryer',
+    name: 'Brick Grain Dryer',
+    description: 'Constructs a heated grain tower by the Silo that adds +$8/level bonus per haul.',
+    baseCost: 85,
+    costScale: 1.85,
+    maxLevel: 5,
+    unitLabel: (lvl) => `+$${lvl * 8} haul bonus`,
+  },
+  {
+    id: 'turboAuger',
+    name: 'High-Lift Silo Auger',
+    description: 'Upgrades the weigh hopper rotor & raises sold grain price +18% per level.',
+    baseCost: 115,
+    costScale: 1.9,
+    maxLevel: 4,
+    unitLabel: (lvl) => `+${lvl * 18}% silo price`,
+  },
+  {
+    id: 'coopTruck',
+    name: 'Co-op Grain Hauler Truck',
+    description: 'Deploys a vintage harvest truck by the Barn, boosting contract rewards +22%/lv.',
+    baseCost: 155,
+    costScale: 1.95,
+    maxLevel: 4,
+    unitLabel: (lvl) => `+${lvl * 22}% contracts`,
+  },
+];
+
+export const YARD_UPGRADE_MAP: Record<YardUpgradeId, YardUpgradeDef> = YARD_UPGRADES.reduce(
+  (acc, u) => {
+    acc[u.id] = u;
+    return acc;
+  },
+  {} as Record<YardUpgradeId, YardUpgradeDef>,
+);
+
+export const CROP_KIND_META: Record<
+  CropKind,
+  { name: string; colorHex: number; bioMult: number; valueMult: number }
+> = {
+  0: { name: 'Golden Maize', colorHex: 0x84cc16, bioMult: 1.0, valueMult: 1.0 },
+  1: { name: 'Starlight Sun-Corn', colorHex: 0xfacc15, bioMult: 1.2, valueMult: 3.2 },
+  2: { name: 'Crimson Turbo Maize', colorHex: 0xfb7185, bioMult: 1.15, valueMult: 2.1 },
+};
 
 export const ROBOT_UPGRADES: RobotUpgradeDef[] = [
   {

@@ -1,5 +1,27 @@
 export type PovMode = 'first' | 'second' | 'third';
 
+export type CharacterId =
+  | 'classic_farmer'
+  | 'prairie_ranger'
+  | 'golden_baron'
+  | 'cyber_agronomist';
+
+export interface CharacterDef {
+  id: CharacterId;
+  name: string;
+  tagline: string;
+  jacketColor: number;
+  shirtColor: number;
+  pantsColor: number;
+  hatColor: number;
+  bandColor: number;
+  skinColor: number;
+  hairColor: number;
+  packColor: number;
+  swatchHex: string;
+  hatStyle: 'sunhat' | 'ranger' | 'cap' | 'visor';
+}
+
 export type ToolId =
   | 'husker'
   | 'sickle'
@@ -27,6 +49,11 @@ export type UpgradeId =
   | 'contract'
   | 'boots';
 
+export type YardUpgradeId =
+  | 'grainDryer'
+  | 'turboAuger'
+  | 'coopTruck';
+
 export type RobotUpgradeId =
   | 'robotSpeed'
   | 'robotCapacity'
@@ -34,6 +61,16 @@ export type RobotUpgradeId =
 
 export interface UpgradeDef {
   id: UpgradeId;
+  name: string;
+  description: string;
+  baseCost: number;
+  costScale: number;
+  maxLevel: number;
+  unitLabel: (level: number) => string;
+}
+
+export interface YardUpgradeDef {
+  id: YardUpgradeId;
   name: string;
   description: string;
   baseCost: number;
@@ -50,6 +87,25 @@ export interface RobotUpgradeDef {
   costScale: number;
   maxLevel: number;
   unitLabel: (level: number) => string;
+}
+
+export type CropKind = 0 | 1 | 2;
+
+export interface TargetCropInfo {
+  name: string;
+  kind: CropKind;
+  biomass: number;
+  maxBiomass: number;
+}
+
+export interface GrainContractSnapshot {
+  id: string;
+  title: string;
+  progress: number;
+  target: number;
+  timeRemaining: number;
+  rewardCash: number;
+  rewardXp: number;
 }
 
 export type SkillBranch =
@@ -112,9 +168,11 @@ export interface GameStatsSnapshot {
   xp: number;
   xpToNext: number;
   skillPoints: number;
+  characterId: CharacterId;
   equippedTool: ToolId;
   unlockedTools: ToolId[];
   upgrades: Record<UpgradeId, number>;
+  yardUpgrades: Record<YardUpgradeId, number>;
   hasRobot: boolean;
   robotUpgrades: Record<RobotUpgradeId, number>;
   robotStateLabel: string;
@@ -126,6 +184,11 @@ export interface GameStatsSnapshot {
   nearHopper: boolean;
   nearRelicDistance: number | null;
   lookingAtCrop: boolean;
+  targetCrop: TargetCropInfo | null;
+  feverMult: number;
+  feverRemaining: number;
+  activeCrows: number;
+  activeContract: GrainContractSnapshot | null;
   frenzyCooldown: number;
   frenzyActive: number;
   pointerLocked: boolean;

@@ -1,19 +1,30 @@
 import React from 'react';
 import {
+  CHARACTERS,
   ROBOT_PURCHASE_COST,
   ROBOT_UPGRADES,
   TOOLS,
   UPGRADES,
+  YARD_UPGRADES,
   getUpgradeCost,
 } from '../data/gameData';
-import { GameStatsSnapshot, RobotUpgradeId, ToolId, UpgradeId } from '../types/game';
-import { Bot, Check, Lock, ShoppingBag, Wrench, X, Zap } from 'lucide-react';
+import {
+  CharacterId,
+  GameStatsSnapshot,
+  RobotUpgradeId,
+  ToolId,
+  UpgradeId,
+  YardUpgradeId,
+} from '../types/game';
+import { Bot, Check, Lock, ShoppingBag, User, Warehouse, Wrench, X, Zap } from 'lucide-react';
 
 interface SupplyTerminalModalProps {
   stats: GameStatsSnapshot;
   onClose: () => void;
+  onSelectCharacter: (id: CharacterId) => void;
   onBuyOrEquipTool: (id: ToolId) => void;
   onBuyUpgrade: (id: UpgradeId, cost: number, maxLevel: number) => void;
+  onBuyYardUpgrade: (id: YardUpgradeId) => void;
   onBuyRobot: () => void;
   onBuyRobotUpgrade: (id: RobotUpgradeId, cost: number, maxLevel: number) => void;
 }
@@ -21,8 +32,10 @@ interface SupplyTerminalModalProps {
 export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
   stats,
   onClose,
+  onSelectCharacter,
   onBuyOrEquipTool,
   onBuyUpgrade,
+  onBuyYardUpgrade,
   onBuyRobot,
   onBuyRobotUpgrade,
 }) => {
@@ -116,13 +129,54 @@ export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
 
         {/* Body */}
         <div className="touch-pan-y grid flex-1 grid-cols-1 gap-6 overflow-y-auto p-4 sm:p-6 lg:grid-cols-2">
-          {/* Tools Column */}
-          <div>
-            <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
-              <Zap className="h-4 w-4" />
-              Harvesting Tools
+          {/* Character & Tools Column */}
+          <div className="space-y-6">
+            <div>
+              <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-violet-300">
+                <User className="h-4 w-4" />
+                Change Harvester Character
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {CHARACTERS.map((ch) => {
+                  const active = stats.characterId === ch.id;
+                  return (
+                    <button
+                      type="button"
+                      key={ch.id}
+                      onClick={() => onSelectCharacter(ch.id)}
+                      className={`rounded-xl border p-2.5 text-left transition ${
+                        active
+                          ? 'border-amber-400 bg-amber-500/15'
+                          : 'border-stone-800 bg-stone-900/60 hover:border-stone-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="h-3 w-3 rounded-full border border-white/40"
+                            style={{ backgroundColor: ch.swatchHex }}
+                          />
+                          <span className="text-xs font-bold text-stone-100">{ch.name}</span>
+                        </div>
+                        {active && (
+                          <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-stone-950">
+                            ACTIVE
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 line-clamp-2 text-[10px] text-stone-400">{ch.tagline}</p>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="space-y-2.5">
+
+            <div>
+              <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-400">
+                <Zap className="h-4 w-4" />
+                Harvesting Tools
+              </div>
+              <div className="space-y-2.5">
               {TOOLS.map((tool) => {
                 const owned = stats.unlockedTools.includes(tool.id);
                 const equipped = stats.equippedTool === tool.id;
@@ -189,6 +243,7 @@ export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
                   </div>
                 );
               })}
+              </div>
             </div>
           </div>
 
@@ -336,6 +391,57 @@ export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
                         }`}
                       >
                         {isMax ? 'MAXED' : !stats.hasRobot ? 'Locked' : `$${cost.toLocaleString()}`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Farmstead Yard & Silo Upgrades */}
+            <div>
+              <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-300">
+                <Warehouse className="h-4 w-4" />
+                Farmstead &amp; Silo Yard Upgrades
+              </div>
+              <div className="space-y-2.5">
+                {YARD_UPGRADES.map((up) => {
+                  const lvl = stats.yardUpgrades[up.id] || 0;
+                  const isMax = lvl >= up.maxLevel;
+                  const cost = getUpgradeCost(up, lvl);
+                  const canAfford = stats.cash >= cost && !isMax;
+
+                  return (
+                    <div
+                      key={up.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-stone-800 bg-stone-900/60 p-3.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-stone-100">{up.name}</span>
+                          <span className="rounded bg-stone-800 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                            Lv {lvl}/{up.maxLevel}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-stone-400">{up.description}</p>
+                        <div className="mt-1.5 text-[11px] text-amber-300">
+                          Current: <span className="font-semibold">{up.unitLabel(lvl)}</span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onBuyYardUpgrade(up.id)}
+                        disabled={!canAfford}
+                        className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                          isMax
+                            ? 'bg-stone-800/80 text-amber-400 border border-amber-500/30 cursor-default'
+                            : canAfford
+                              ? 'bg-amber-500 text-stone-950 hover:bg-amber-400'
+                              : 'bg-stone-800 text-stone-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {isMax ? 'MAXED' : `$${cost.toLocaleString()}`}
                       </button>
                     </div>
                   );

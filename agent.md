@@ -14,7 +14,7 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `9` (initial root commit + `agent.md` + `AGENTS.md` + mobile support + fullscreen & minimal HUD + FPS/lag optimizations + council-of-critiques hardening + right-half tap/hold auto-cut mobile controls + continuous cutting & drag-orbit fix)
+- **Total Commits:** `11`
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
@@ -24,7 +24,9 @@
   6. `18850a0` | `2026-12-03 12:56 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `perf: optimize corn geometry, wind shader, shadows, and per-frame loops` (reduced stalk/leaf tris, removed EffectComposer passes, tuned shadows/pixelRatio)
   7. `f3d6a94` | `2026-12-03 20:57 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: resolve council review gameplay, WebGL, mobile UX, and security findings`
   8. `0282724` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: replace mobile Cut button with right-half tap/hold auto-cut & look`
-  9. `HEAD` (`fix: fix continuous cutting on tap/hold, double-click, and drag-orbit`) | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Stabilized `MobileControls` callbacks in `App.tsx` to eliminate 150ms cut/move resets, kept double-tap auto-cut active without requiring extra taps, and added desktop non-pointer-locked drag-orbit + click-and-hold/double-click continuous cutting in `CornfieldScene.ts`
+  9. `9889d41` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: fix continuous cutting on tap/hold, double-click, and drag-orbit`
+  10. `ac70122` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add README.md with live Render game link`
+  11. `HEAD` (`feat: add 4 switchable characters, crisp plaid textures, rare crops, crow flocks, grain orders, fever & yard upgrades`) | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added 4 live-switchable farmer characters (`CharacterRig`), `soilBump` relief map fix, Starlight & Crimson rare crops, `CrowFlockManager` hazard/reward loop, timed Grain Orders + `1x–3x` Fever Multiplier, camera shake, target crop HUD bar, and 3D Farmstead Yard Upgrades (`grainDryer`, `turboAuger`, `coopTruck`)
 
 ---
 

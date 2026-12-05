@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { soundEngine } from '../audio/soundEngine';
 import {
+  CHARACTERS,
+  CHARACTER_MAP,
+  CROP_KIND_META,
   FIELD_UNLOCK_COST,
   getUpgradeCost,
   ROBOT_PURCHASE_COST,
@@ -9,6 +12,7 @@ import {
   TOOL_MAP,
   TOTAL_FIELD_LEVELS,
   UPGRADE_MAP,
+  YARD_UPGRADE_MAP,
   xpNeededForLevel,
 } from '../data/gameData';
 import { CharacterRig } from './CharacterRig';
@@ -21,6 +25,7 @@ import {
   LevelFieldData,
   MultiLevelCornfield,
 } from './cornfield';
+import { CrowFlockManager } from './crowHazard';
 import {
   buildCornCobsAndTasselGeometry,
   buildCornLeafCanopyGeometry,
@@ -39,13 +44,18 @@ import {
   createSoilTextures,
 } from './proceduralTextures';
 import {
+  CharacterId,
+  CropKind,
   GameStatsSnapshot,
+  GrainContractSnapshot,
   PovMode,
   RelicInstance,
   RobotUpgradeId,
+  TargetCropInfo,
   ToastItem,
   ToolId,
   UpgradeId,
+  YardUpgradeId,
 } from '../types/game';
 
 export interface SaveState {
@@ -60,9 +70,11 @@ export interface SaveState {
   level: number;
   xp: number;
   skillPoints: number;
+  characterId?: CharacterId;
   equippedTool: ToolId;
   unlockedTools: ToolId[];
   upgrades: Record<UpgradeId, number>;
+  yardUpgrades?: Record<YardUpgradeId, number>;
   hasRobot: boolean;
   robotUpgrades: Record<RobotUpgradeId, number>;
   robotShopDeliveries: number;
@@ -231,9 +243,11 @@ export class CornfieldScene {
   private totalEarned = 0;
   private totalKgSold = 0;
   private bagKg = 0;
+  private bagValueBonusKg = 0;
   private level = 1;
   private xp = 0;
   private skillPoints = 0;
+  private characterId: CharacterId = 'classic_farmer';
   private equippedTool: ToolId = 'husker';
   private unlockedTools: Set<ToolId> = new Set(['husker']);
   private upgrades: Record<UpgradeId, number> = {
@@ -242,6 +256,11 @@ export class CornfieldScene {
     nozzle: 0,
     contract: 0,
     boots: 0,
+  };
+  private yardUpgrades: Record<YardUpgradeId, number> = {
+    grainDryer: 0,
+    turboAuger: 0,
+    coopTruck: 0,
   };
   private hasRobot = false;
   private robotUpgrades: Record<RobotUpgradeId, number> = {
@@ -252,9 +271,17 @@ export class CornfieldScene {
   private skills: Record<string, number> = {};
   private foundRelicIds: Set<string> = new Set();
 
-  // Timers
+  // Timers & Addictive Loops
   private frenzyActive = 0;
   private frenzyCooldown = 0;
+  private feverMult = 1.0;
+  private feverTimer = 0;
+  private camTrauma = 0;
+  private crowFlock = new CrowFlockManager();
+  private currentTargetCrop: TargetCropInfo | null = null;
+  private activeContract: (GrainContractSnapshot & { kind: 'cut' | 'kg' | 'sell' }) | null = null;
+  private contractCooldown = 3.0;
+  private contractCounter = 0;
   private baronAccumulator = 0;
   private saveTimer = 0;
   private uiSyncTimer = 0;
@@ -274,10 +301,11 @@ export class CornfieldScene {
     return take;
   };
   private readonly robotOnDeliver = (deliveredKg: number) => {
-    const earned = deliveredKg * this.getEffectivePricePerKg();
+    const earned = deliveredKg * this.getEffectivePricePerKg() * this.feverMult;
     this.cash += earned;
     this.totalEarned += earned;
     this.totalKgSold += deliveredKg;
+    this.advanceContract('sell', deliveredKg);
     this.grantXp(deliveredKg * 3.5);
     soundEngine.playSell();
     this.checkAndTriggerAutoFieldUnlock();
@@ -332,6 +360,8 @@ export class CornfieldScene {
       this.equippedTool = saved.equippedTool;
       this.unlockedTools = new Set(saved.unlockedTools);
       this.upgrades = saved.upgrades;
+      if (saved.characterId) this.characterId = saved.characterId;
+      if (saved.yardUpgrades) this.yardUpgrades = saved.yardUpgrades;
       this.hasRobot = saved.hasRobot;
       this.robotUpgrades = saved.robotUpgrades;
       this.robot.restoreState(
@@ -386,11 +416,18 @@ export class CornfieldScene {
     this.buildRelicMeshes();
     this.buildReticleAndParticles();
 
-    this.characterRig = new CharacterRig();
+    this.characterRig = new CharacterRig(this.characterId);
     this.characterRig.root.position.set(this.playerPos.x, 0, this.playerPos.z);
     this.characterRig.setTool(this.equippedTool);
     this.scene.add(this.characterRig.root);
     this.scene.add(this.robot.root);
+    this.scene.add(this.crowFlock.root);
+    this.farmProps.updateYardTier(
+      this.yardUpgrades.grainDryer,
+      this.yardUpgrades.turboAuger,
+      this.yardUpgrades.coopTruck,
+    );
+    this.rollNewContract();
 
     this.rebuildHeldToolMesh();
     this.syncPovVisibility();
@@ -496,6 +533,26 @@ export class CornfieldScene {
         }
       }
 
+      const yardUpgrades: Record<YardUpgradeId, number> = {
+        grainDryer: 0,
+        turboAuger: 0,
+        coopTruck: 0,
+      };
+      if (parsed.yardUpgrades && typeof parsed.yardUpgrades === 'object') {
+        const rawY = parsed.yardUpgrades as Record<string, unknown>;
+        for (const id of Object.keys(yardUpgrades) as YardUpgradeId[]) {
+          yardUpgrades[id] = Math.floor(
+            this.sanitizeFinite(rawY[id], 0, 0, YARD_UPGRADE_MAP[id].maxLevel),
+          );
+        }
+      }
+
+      const characterId: CharacterId =
+        typeof parsed.characterId === 'string' &&
+        Object.prototype.hasOwnProperty.call(CHARACTER_MAP, parsed.characterId)
+          ? (parsed.characterId as CharacterId)
+          : 'classic_farmer';
+
       return {
         version: 1,
         cash: this.sanitizeFinite(parsed.cash, 0, 0, 1e12),
@@ -510,9 +567,11 @@ export class CornfieldScene {
         level: Math.floor(this.sanitizeFinite(parsed.level, 1, 1, 200)),
         xp: this.sanitizeFinite(parsed.xp, 0, 0, 1e9),
         skillPoints: Math.floor(this.sanitizeFinite(parsed.skillPoints, 0, 0, 1000)),
+        characterId,
         equippedTool,
         unlockedTools: Array.from(unlockedSet),
         upgrades,
+        yardUpgrades,
         hasRobot: Boolean(parsed.hasRobot),
         robotUpgrades,
         robotShopDeliveries: Math.floor(this.sanitizeFinite(parsed.robotShopDeliveries, 0, 0, 1e6)),
@@ -556,9 +615,11 @@ export class CornfieldScene {
         level: this.level,
         xp: Math.round(this.xp * 100) / 100,
         skillPoints: this.skillPoints,
+        characterId: this.characterId,
         equippedTool: this.equippedTool,
         unlockedTools: Array.from(this.unlockedTools),
         upgrades: { ...this.upgrades },
+        yardUpgrades: { ...this.yardUpgrades },
         hasRobot: this.hasRobot,
         robotUpgrades: { ...this.robotUpgrades },
         robotShopDeliveries: this.robot.shopDeliveries,
@@ -595,6 +656,7 @@ export class CornfieldScene {
     this.totalEarned = 0;
     this.totalKgSold = 0;
     this.bagKg = 0;
+    this.bagValueBonusKg = 0;
     this.currentFieldLevel = 1;
     this.pendingOuterUnlock = false;
     this.allFieldsCleared = false;
@@ -604,6 +666,13 @@ export class CornfieldScene {
     this.equippedTool = 'husker';
     this.unlockedTools = new Set(['husker']);
     this.upgrades = { bag: 0, motor: 0, nozzle: 0, contract: 0, boots: 0 };
+    this.yardUpgrades = { grainDryer: 0, turboAuger: 0, coopTruck: 0 };
+    this.farmProps?.updateYardTier(0, 0, 0);
+    this.crowFlock.reset();
+    this.feverMult = 1.0;
+    this.feverTimer = 0;
+    this.camTrauma = 0;
+    this.rollNewContract();
     this.hasRobot = false;
     this.robotUpgrades = { robotSpeed: 0, robotCapacity: 0, robotReturn: 0 };
     this.robot.reset();
@@ -770,6 +839,8 @@ export class CornfieldScene {
     lotGeo.rotateX(-Math.PI / 2);
     const lotMat = new THREE.MeshLambertMaterial({
       map: this.soilMap,
+      bumpMap: this.soilBump,
+      bumpScale: 0.22,
     });
     this.lotMesh = new THREE.Mesh(lotGeo, lotMat);
     this.lotMesh.receiveShadow = true;
@@ -929,11 +1000,24 @@ export class CornfieldScene {
 
       const color = new THREE.Color();
       for (let i = 0; i < data.count; i++) {
-        const h = ((i * 37 + lvl * 13) % 100) / 100;
-        color.setHSL(0.22 + h * 0.04, 0.58, 0.46 + h * 0.14);
-        stalkMesh.setColorAt(i, color);
-        color.setHSL(0.23 + h * 0.05, 0.65, 0.48 + h * 0.16);
-        leafMesh.setColorAt(i, color);
+        const kind = data.cropKind[i] as CropKind;
+        if (kind === 1) {
+          color.setHex(0xfacc15);
+          stalkMesh.setColorAt(i, color);
+          color.setHex(0xfef08a);
+          leafMesh.setColorAt(i, color);
+        } else if (kind === 2) {
+          color.setHex(0xfb7185);
+          stalkMesh.setColorAt(i, color);
+          color.setHex(0xfda4af);
+          leafMesh.setColorAt(i, color);
+        } else {
+          const h = ((i * 37 + lvl * 13) % 100) / 100;
+          color.setHSL(0.22 + h * 0.04, 0.58, 0.46 + h * 0.14);
+          stalkMesh.setColorAt(i, color);
+          color.setHSL(0.23 + h * 0.05, 0.65, 0.48 + h * 0.16);
+          leafMesh.setColorAt(i, color);
+        }
       }
       if (stalkMesh.instanceColor) stalkMesh.instanceColor.needsUpdate = true;
       if (leafMesh.instanceColor) leafMesh.instanceColor.needsUpdate = true;
@@ -1285,7 +1369,52 @@ export class CornfieldScene {
   public getEffectivePricePerKg(): number {
     const base = 1.0 + (this.upgrades.contract || 0) * 0.35;
     const skillMult = 1 + (this.skills.eco_negotiate || 0) * 0.15;
-    return base * skillMult;
+    const augerMult = 1 + (this.yardUpgrades.turboAuger || 0) * 0.18;
+    return base * skillMult * augerMult;
+  }
+
+  public setCharacter(id: CharacterId) {
+    const def = CHARACTER_MAP[id];
+    if (!def) return;
+    this.characterId = id;
+    this.characterRig.setCharacter(id);
+    soundEngine.playUpgrade();
+    this.onToast({
+      title: `Switched Character: ${def.name}`,
+      subtitle: def.tagline,
+      tone: 'amber',
+    });
+    this.saveGame();
+    this.emitStats();
+  }
+
+  public cycleCharacter() {
+    const idx = CHARACTERS.findIndex((c) => c.id === this.characterId);
+    const next = CHARACTERS[(idx + 1) % CHARACTERS.length];
+    this.setCharacter(next.id);
+  }
+
+  public buyYardUpgrade(id: YardUpgradeId) {
+    const def = YARD_UPGRADE_MAP[id];
+    if (!def) return;
+    const cur = this.yardUpgrades[id] || 0;
+    const cost = getUpgradeCost(def, cur);
+    if (cur >= def.maxLevel || this.cash < cost) return;
+    this.cash -= cost;
+    this.yardUpgrades[id] = cur + 1;
+    this.farmProps.updateYardTier(
+      this.yardUpgrades.grainDryer,
+      this.yardUpgrades.turboAuger,
+      this.yardUpgrades.coopTruck,
+    );
+    soundEngine.playRelic();
+    this.onToast({
+      title: `${def.name} Lv ${cur + 1}!`,
+      subtitle: 'Farmstead Silo Yard upgraded!',
+      tone: 'emerald',
+    });
+    this.saveGame();
+    this.emitStats();
   }
 
   // --- Automatic Field Unlock ($250, exact pop-up) ---
@@ -1602,18 +1731,23 @@ export class CornfieldScene {
 
     const kgSold = this.bagKg;
     const price = this.getEffectivePricePerKg();
-    const earned = kgSold * price;
+    const dryerBonus = (this.yardUpgrades.grainDryer || 0) * 8;
+    const avgRareMult = kgSold > 0 ? 1 + this.bagValueBonusKg / kgSold : 1;
+    const earned = kgSold * price * avgRareMult * this.feverMult + dryerBonus;
 
     this.bagKg = 0;
+    this.bagValueBonusKg = 0;
     this.cash += earned;
     this.totalEarned += earned;
     this.totalKgSold += kgSold;
+    this.boostFever(0.28);
+    this.advanceContract('sell', kgSold);
     this.grantXp(kgSold * 3.5);
 
     soundEngine.playSell();
     this.onToast({
       title: `Sold ${kgSold.toFixed(2)} kg of Corn`,
-      subtitle: `+$${earned.toFixed(2)} at $${price.toFixed(2)}/kg`,
+      subtitle: `+$${earned.toFixed(2)} (x${this.feverMult.toFixed(2)} Fever)`,
       tone: 'emerald',
     });
     this.checkAndTriggerAutoFieldUnlock();
@@ -1687,6 +1821,10 @@ export class CornfieldScene {
     }
     if (code === 'KeyV') {
       this.cyclePovMode();
+      return;
+    }
+    if (code === 'KeyC') {
+      this.cycleCharacter();
       return;
     }
     if (code === 'Digit1') {
@@ -1808,6 +1946,7 @@ export class CornfieldScene {
 
   private onContextRestored = () => {
     this.contextLost = false;
+    this.characterRig.restoreTextures();
     this.onContextLostChange?.(false);
     this.onResize();
     this.emitStats();
@@ -1909,6 +2048,7 @@ export class CornfieldScene {
 
     this.characterRig?.dispose();
     this.robot.dispose();
+    this.crowFlock.dispose();
     this.farmProps?.dispose();
 
     this.renderer.dispose();
@@ -1940,7 +2080,40 @@ export class CornfieldScene {
 
     if (activePlay) {
       this.updateTimers(dt);
+      this.updateContracts(dt);
       this.updateRelics(dt, elapsed);
+      this.crowFlock.update(dt, elapsed, {
+        active: this.clearedPctCache >= 10 || this.currentFieldLevel >= 2,
+        outerHalf: getLevelBounds(this.currentFieldLevel).outerHalf,
+        playerX: this.playerPos.x,
+        playerZ: this.playerPos.z,
+        playerHarvesting: this.isHarvestingNow,
+        playerReach: this.getEffectiveReach(),
+        onFlockSpawned: () => {
+          soundEngine.playRelic();
+          this.onToast({
+            title: 'CROW FLOCK SPOTTED IN CORN!',
+            subtitle: 'Sprint or slash near the circling crows for bonus cash!',
+            tone: 'amber',
+          });
+        },
+        onScatterFlock: (fx, fz) => {
+          const reward = 30 * this.currentFieldLevel;
+          this.cash += reward;
+          this.totalEarned += reward;
+          this.grantXp(16);
+          this.boostFever(0.35);
+          this.camTrauma = Math.min(1, this.camTrauma + 0.35);
+          soundEngine.playRelic();
+          this.spawnChaffParticles(fx, fz, 8);
+          this.onToast({
+            title: `CROWS SCATTERED! +$${reward}`,
+            subtitle: '+16 XP & Harvest Fever boosted!',
+            tone: 'emerald',
+          });
+          this.checkAndTriggerAutoFieldUnlock();
+        },
+      });
     }
     this.updateMovement(dt);
     this.updateCameraPov(dt);
@@ -2042,12 +2215,111 @@ export class CornfieldScene {
     }
   }
 
+  private boostFever(delta: number) {
+    this.feverTimer = 10.0;
+    this.feverMult = Math.min(3.0, Math.round((this.feverMult + delta) * 100) / 100);
+  }
+
+  private rollNewContract() {
+    this.contractCounter += 1;
+    const roll = this.contractCounter % 3;
+    const truckMult = 1 + (this.yardUpgrades.coopTruck || 0) * 0.22;
+    const scale = (1 + (this.currentFieldLevel - 1) * 0.35) * truckMult;
+    if (roll === 1) {
+      const tgt = Math.round(18 + this.currentFieldLevel * 4);
+      this.activeContract = {
+        id: `gc_${this.contractCounter}`,
+        kind: 'cut',
+        title: `Harvest Blitz: Cut ${tgt} Corn Stalks`,
+        progress: 0,
+        target: tgt,
+        timeRemaining: 50,
+        rewardCash: Math.round(55 * scale),
+        rewardXp: 24,
+      };
+    } else if (roll === 2) {
+      const tgtKg = Math.round((8 + this.currentFieldLevel * 3) * 10) / 10;
+      this.activeContract = {
+        id: `gc_${this.contractCounter}`,
+        kind: 'kg',
+        title: `Sack Quota: Gather ${tgtKg} kg Grain`,
+        progress: 0,
+        target: tgtKg,
+        timeRemaining: 55,
+        rewardCash: Math.round(65 * scale),
+        rewardXp: 28,
+      };
+    } else {
+      const sellKg = Math.round((7 + this.currentFieldLevel * 2.5) * 10) / 10;
+      this.activeContract = {
+        id: `gc_${this.contractCounter}`,
+        kind: 'sell',
+        title: `Silo Order: Weigh ${sellKg} kg at Hopper`,
+        progress: 0,
+        target: sellKg,
+        timeRemaining: 60,
+        rewardCash: Math.round(75 * scale),
+        rewardXp: 32,
+      };
+    }
+  }
+
+  private advanceContract(kind: 'cut' | 'kg' | 'sell', amount: number) {
+    if (!this.activeContract || this.activeContract.kind !== kind) return;
+    this.activeContract.progress = Math.min(
+      this.activeContract.target,
+      Math.round((this.activeContract.progress + amount) * 10) / 10,
+    );
+    if (this.activeContract.progress >= this.activeContract.target) {
+      const bonusCash = this.activeContract.rewardCash;
+      const bonusXp = this.activeContract.rewardXp;
+      this.cash += bonusCash;
+      this.totalEarned += bonusCash;
+      this.grantXp(bonusXp);
+      this.boostFever(0.4);
+      soundEngine.playRelic();
+      this.onToast({
+        title: `GRAIN ORDER COMPLETE! +$${bonusCash}`,
+        subtitle: `+${bonusXp} XP & Harvest Fever x${this.feverMult.toFixed(2)}`,
+        tone: 'emerald',
+      });
+      this.activeContract = null;
+      this.contractCooldown = 4.5;
+      this.checkAndTriggerAutoFieldUnlock();
+    }
+  }
+
+  private updateContracts(dt: number) {
+    if (this.activeContract) {
+      this.activeContract.timeRemaining -= dt;
+      if (this.activeContract.timeRemaining <= 0) {
+        this.activeContract = null;
+        this.contractCooldown = 4.5;
+      }
+    } else {
+      this.contractCooldown -= dt;
+      if (this.contractCooldown <= 0) {
+        this.rollNewContract();
+      }
+    }
+  }
+
   private updateTimers(dt: number) {
     if (this.frenzyActive > 0) {
       this.frenzyActive = Math.max(0, this.frenzyActive - dt);
     }
     if (this.frenzyCooldown > 0) {
       this.frenzyCooldown = Math.max(0, this.frenzyCooldown - dt);
+    }
+    if (this.camTrauma > 0) {
+      this.camTrauma = Math.max(0, this.camTrauma - dt * 2.8);
+    }
+    if (this.feverTimer > 0) {
+      this.feverTimer -= dt;
+      if (this.feverTimer <= 0) {
+        this.feverTimer = 0;
+        this.feverMult = 1.0;
+      }
     }
 
     if ((this.skills.eco_baron || 0) >= 1 && this.clearedPctCache > 0.5) {
@@ -2163,7 +2435,10 @@ export class CornfieldScene {
 
     this.camPosSmooth.lerp(desiredPos, alpha);
     this.camLookSmooth.lerp(desiredLook, alpha);
-    this.camera.position.copy(this.camPosSmooth);
+    const shake = this.camTrauma * this.camTrauma * 0.22;
+    const jx = shake > 0.002 ? Math.sin(performance.now() * 0.05) * shake : 0;
+    const jy = shake > 0.002 ? Math.cos(performance.now() * 0.067) * shake * 0.8 : 0;
+    this.camera.position.set(this.camPosSmooth.x + jx, this.camPosSmooth.y + jy, this.camPosSmooth.z);
     this.camera.lookAt(this.camLookSmooth);
     this.camera.updateMatrixWorld();
   }
@@ -2223,8 +2498,28 @@ export class CornfieldScene {
     this.reticleGroup.position.set(tx, 0.04, tz);
     this.reticleGroup.scale.set(r, 1, r);
 
+    const nearest = this.hasValidTarget
+      ? this.field.findNearestStalk(this.currentFieldLevel, tx, tz, r)
+      : null;
+    this.currentTargetCrop = nearest
+      ? {
+          name: CROP_KIND_META[nearest.kind].name,
+          kind: nearest.kind,
+          biomass: nearest.biomass,
+          maxBiomass: nearest.maxBiomass,
+        }
+      : null;
+
     const bagFull = this.bagKg >= this.getBagCapacity() - 0.01;
-    const colorHex = bagFull ? 0xf43f5e : this.frenzyActive > 0 ? 0x22d3ee : 0xfacc15;
+    const colorHex = bagFull
+      ? 0xf43f5e
+      : nearest?.kind === 1
+        ? 0xfacc15
+        : nearest?.kind === 2
+          ? 0xfb7185
+          : this.frenzyActive > 0
+            ? 0x22d3ee
+            : 0xfacc15;
     (this.reticleOuter.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
     (this.reticleInner.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
     (this.reticleWall.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
@@ -2253,7 +2548,13 @@ export class CornfieldScene {
       const maxRawKg = spaceInBag / Math.max(0.25, 1 - autoRatio);
       const budget = Math.min(rate * dt, maxRawKg);
 
-      const { kgHarvested, changedByLevel } = this.field.harvestAt(
+      const {
+        kgHarvested,
+        weightedValueMult,
+        harvestedRareKinds,
+        stalksCleared,
+        changedByLevel,
+      } = this.field.harvestAt(
         this.currentFieldLevel,
         this.targetPoint.x,
         this.targetPoint.z,
@@ -2265,13 +2566,43 @@ export class CornfieldScene {
         harvestedNow = true;
         this.slashFlash = 0.72;
         this.slashArc.rotation.y = elapsed * (tool.isMotorized ? 18 : 9);
+        this.camTrauma = Math.min(1, this.camTrauma + (tool.isMotorized ? 0.14 : 0.1));
 
         const autoKg = kgHarvested * autoRatio;
         const bagAdd = kgHarvested - autoKg;
         this.bagKg = Math.min(cap, this.bagKg + bagAdd);
+        if (weightedValueMult > 1.001) {
+          this.bagValueBonusKg += bagAdd * (weightedValueMult - 1.0);
+        }
+
+        if (stalksCleared > 0) {
+          this.boostFever(Math.min(0.28, stalksCleared * 0.07));
+          this.advanceContract('cut', stalksCleared);
+        }
+        this.advanceContract('kg', kgHarvested);
+
+        for (const rk of harvestedRareKinds) {
+          if (rk === 1) {
+            this.boostFever(0.25);
+            this.onToast({
+              title: '✨ STARLIGHT SUN-CORN!',
+              subtitle: 'Golden kernels worth 3.2x Cash per kg!',
+              tone: 'amber',
+            });
+          } else if (rk === 2) {
+            this.grantXp(15);
+            this.frenzyCooldown = Math.max(0, this.frenzyCooldown - 6);
+            this.boostFever(0.22);
+            this.onToast({
+              title: '🔴 CRIMSON TURBO MAIZE!',
+              subtitle: '+15 XP & -6s Harvest Frenzy cooldown!',
+              tone: 'rose',
+            });
+          }
+        }
 
         if (autoKg > 0) {
-          const earned = autoKg * this.getEffectivePricePerKg();
+          const earned = autoKg * this.getEffectivePricePerKg() * weightedValueMult * this.feverMult;
           this.cash += earned;
           this.totalEarned += earned;
           this.totalKgSold += autoKg;
@@ -2498,9 +2829,11 @@ export class CornfieldScene {
       xp: this.xp,
       xpToNext: xpNeededForLevel(this.level),
       skillPoints: this.skillPoints,
+      characterId: this.characterId,
       equippedTool: this.equippedTool,
       unlockedTools: Array.from(this.unlockedTools),
       upgrades: { ...this.upgrades },
+      yardUpgrades: { ...this.yardUpgrades },
       hasRobot: this.hasRobot,
       robotUpgrades: { ...this.robotUpgrades },
       robotStateLabel: this.robot.getStateLabel(),
@@ -2512,6 +2845,21 @@ export class CornfieldScene {
       nearHopper: distToHopper <= HOPPER_INTERACT_RADIUS,
       nearRelicDistance: nearestRelic,
       lookingAtCrop: this.hasValidTarget,
+      targetCrop: this.currentTargetCrop ? { ...this.currentTargetCrop } : null,
+      feverMult: this.feverMult,
+      feverRemaining: this.feverTimer,
+      activeCrows: this.crowFlock.flocks.length,
+      activeContract: this.activeContract
+        ? {
+            id: this.activeContract.id,
+            title: this.activeContract.title,
+            progress: this.activeContract.progress,
+            target: this.activeContract.target,
+            timeRemaining: this.activeContract.timeRemaining,
+            rewardCash: this.activeContract.rewardCash,
+            rewardXp: this.activeContract.rewardXp,
+          }
+        : null,
       frenzyCooldown: this.frenzyCooldown,
       frenzyActive: this.frenzyActive,
       pointerLocked: this.pointerLocked,

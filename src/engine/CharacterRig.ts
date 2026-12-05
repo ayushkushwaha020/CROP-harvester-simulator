@@ -1,11 +1,37 @@
 import * as THREE from 'three';
-import { TOOL_MAP } from '../data/gameData';
-import { ToolId } from '../types/game';
+import { CHARACTER_MAP, TOOL_MAP } from '../data/gameData';
+import { CharacterId, ToolId } from '../types/game';
+
+function createCrispPlaidTexture(baseHex: number, accentHex: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d')!;
+  const base = new THREE.Color(baseHex);
+  const dark = base.clone().multiplyScalar(0.68);
+  const light = base.clone().lerp(new THREE.Color(accentHex), 0.35);
+
+  ctx.fillStyle = `#${base.getHexString()}`;
+  ctx.fillRect(0, 0, 16, 16);
+
+  ctx.fillStyle = `#${dark.getHexString()}`;
+  for (let y = 0; y < 16; y += 4) ctx.fillRect(0, y, 16, 2);
+  for (let x = 0; x < 16; x += 4) ctx.fillRect(x, 0, 2, 16);
+
+  ctx.fillStyle = `#${light.getHexString()}`;
+  for (let y = 2; y < 16; y += 8) ctx.fillRect(0, y, 16, 1);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 /**
- * Stylized 3D Farmer-Survivalist Character Rig.
- * Inspired by survival_character.blend (backpack, jacket, jeans, gloves, boots, expressive brows)
- * and creative_character_free.blend (clean color-blocked proportions, straw hat, stylized face).
+ * Stylized 3D Harvester Hero Rig with live switchable Character presets & crisp pixel-fabric textures.
  */
 export class CharacterRig {
   public readonly root = new THREE.Group();
@@ -17,58 +43,76 @@ export class CharacterRig {
   private rightArm = new THREE.Group();
   private leftLeg = new THREE.Group();
   private rightLeg = new THREE.Group();
+  private hatMount = new THREE.Group();
   private backpackCornPile!: THREE.Mesh;
   private handToolMount = new THREE.Group();
   private toolRotor: THREE.Object3D | null = null;
   private leftEye!: THREE.Mesh;
   private rightEye!: THREE.Mesh;
 
+  private jacketMat!: THREE.MeshLambertMaterial;
+  private shirtMat!: THREE.MeshLambertMaterial;
+  private pantsMat!: THREE.MeshLambertMaterial;
+  private packMat!: THREE.MeshLambertMaterial;
+  private skinMat!: THREE.MeshLambertMaterial;
+  private hairMat!: THREE.MeshLambertMaterial;
+  private bandMat!: THREE.MeshLambertMaterial;
+  private fabricTex: THREE.CanvasTexture | null = null;
+
   private walkPhase = 0;
   private swingPhase = 0;
   private blinkTimer = 2.5;
+  private currentCharacter: CharacterId = 'classic_farmer';
 
-  constructor() {
+  constructor(initialCharacter: CharacterId = 'classic_farmer') {
+    this.currentCharacter = initialCharacter;
     this.buildCharacter();
+    this.setCharacter(initialCharacter);
+  }
+
+  public restoreTextures() {
+    if (this.fabricTex) this.fabricTex.needsUpdate = true;
   }
 
   private buildCharacter() {
-    // Stylized matte Lambert + metallic accent palette for mobile GPU efficiency
-    const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1bfa0 });
-    const jacketMat = new THREE.MeshLambertMaterial({ color: 0xb45309 }); // warm ochre canvas jacket
-    const shirtMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
-    const jeansMat = new THREE.MeshLambertMaterial({ color: 0x1e3a5f }); // indigo denim
+    const def = CHARACTER_MAP[this.currentCharacter];
+    this.fabricTex = createCrispPlaidTexture(def.jacketColor, def.shirtColor);
+
+    this.skinMat = new THREE.MeshLambertMaterial({ color: def.skinColor });
+    this.jacketMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: this.fabricTex });
+    this.shirtMat = new THREE.MeshLambertMaterial({ color: def.shirtColor });
+    this.pantsMat = new THREE.MeshLambertMaterial({ color: def.pantsColor });
     const bootMat = new THREE.MeshLambertMaterial({ color: 0x3b2314 });
     const gloveMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
-    const packMat = new THREE.MeshLambertMaterial({ color: 0x3f6212 }); // olive survival pack
+    this.packMat = new THREE.MeshLambertMaterial({ color: def.packColor });
     const strapMat = new THREE.MeshLambertMaterial({ color: 0x292524 });
-    const hatMat = new THREE.MeshLambertMaterial({ color: 0xeab308 }); // golden straw hat
-    const hatBandMat = new THREE.MeshLambertMaterial({ color: 0x991b1b }); // crimson band
-    const hairMat = new THREE.MeshLambertMaterial({ color: 0x3a2416 });
+    this.bandMat = new THREE.MeshLambertMaterial({ color: def.bandColor });
+    this.hairMat = new THREE.MeshLambertMaterial({ color: def.hairColor });
+    const scleraMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
     const eyeMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
 
     this.hips.position.y = 0.84;
     this.root.add(this.hips);
 
-    // --- Legs & Boots ---
     const makeLeg = (xOffset: number) => {
       const leg = new THREE.Group();
       leg.position.set(xOffset, 0, 0);
 
-      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.36, 6, 12), jeansMat);
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.36, 6, 12), this.pantsMat);
       thigh.position.y = -0.25;
       thigh.castShadow = true;
       leg.add(thigh);
 
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.08, 12), jeansMat);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.122, 0.08, 12), this.pantsMat);
       cuff.position.y = -0.5;
       leg.add(cuff);
 
-      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.11, 0.2, 12), bootMat);
+      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.112, 0.2, 12), bootMat);
       bootShaft.position.y = -0.64;
       bootShaft.castShadow = true;
       leg.add(bootShaft);
 
-      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.11, 0.3), bootMat);
+      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.195, 0.115, 0.31), bootMat);
       bootSole.position.set(0, -0.78, 0.045);
       bootSole.castShadow = true;
       leg.add(bootSole);
@@ -80,72 +124,66 @@ export class CharacterRig {
     this.rightLeg = makeLeg(0.14);
     this.hips.add(this.leftLeg, this.rightLeg);
 
-    // Belt
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.09, 14), strapMat);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.09, 14), strapMat);
     belt.scale.set(1.12, 1, 0.78);
     belt.position.y = 0.03;
     this.hips.add(belt);
 
     const buckle = new THREE.Mesh(
-      new THREE.BoxGeometry(0.09, 0.07, 0.04),
+      new THREE.BoxGeometry(0.1, 0.08, 0.045),
       new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8, roughness: 0.25 }),
     );
-    buckle.position.set(0, 0.03, 0.19);
+    buckle.position.set(0, 0.03, 0.195);
     this.hips.add(buckle);
 
-    // --- Torso & Survival Backpack ---
     this.torso.position.y = 0.06;
     this.hips.add(this.torso);
 
-    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.56, 14), jacketMat);
-    chest.scale.set(1.14, 1, 0.78);
+    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.225, 0.56, 14), this.jacketMat);
+    chest.scale.set(1.15, 1, 0.79);
     chest.position.y = 0.28;
     chest.castShadow = true;
     this.torso.add(chest);
 
-    // Inner collar / scarf
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.045, 8, 16), hatBandMat);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.045, 8, 16), this.bandMat);
     collar.rotation.x = Math.PI / 2;
     collar.position.y = 0.54;
     this.torso.add(collar);
 
-    const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.44, 0.04), shirtMat);
-    shirtFront.position.set(0, 0.31, 0.18);
+    const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.44, 0.04), this.shirtMat);
+    shirtFront.position.set(0, 0.31, 0.185);
     this.torso.add(shirtFront);
 
-    // Chunky Survival Backpack (inspired by survival_character.blend)
+    // Harvest Utility Backpack
     const packGroup = new THREE.Group();
     packGroup.position.set(0, 0.3, -0.25);
 
-    const packBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.26), packMat);
+    const packBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.26), this.packMat);
     packBody.castShadow = true;
     packGroup.add(packBody);
 
-    const packPocket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.08), packMat);
+    const packPocket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.08), this.packMat);
     packPocket.position.set(0, -0.1, -0.15);
     packGroup.add(packPocket);
 
-    // Rolled sleeping mat / tarp on bottom of backpack
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.44, 12), hatBandMat);
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.44, 12), this.bandMat);
     roll.rotation.z = Math.PI / 2;
     roll.position.set(0, -0.28, -0.02);
     packGroup.add(roll);
 
-    // Shoulder straps
     for (const sx of [-0.14, 0.14]) {
       const strap = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.44), strapMat);
       strap.position.set(sx, 0.02, 0.14);
       packGroup.add(strap);
     }
 
-    // Dynamic golden corn pile rising out of backpack top as sack fills!
     this.backpackCornPile = new THREE.Mesh(
       new THREE.SphereGeometry(0.19, 12, 10),
       new THREE.MeshStandardMaterial({
         color: 0xfacc15,
         roughness: 0.45,
         emissive: 0x854d0e,
-        emissiveIntensity: 0.2,
+        emissiveIntensity: 0.22,
       }),
     );
     this.backpackCornPile.position.set(0, 0.24, 0);
@@ -155,72 +193,68 @@ export class CharacterRig {
 
     this.torso.add(packGroup);
 
-    // --- Head, Expressive Face & Farmer Straw Hat ---
+    // --- Expressive Head & Hat Mount ---
     this.head.position.y = 0.62;
     this.torso.add(this.head);
 
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 16), skinMat);
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.225, 18, 16), this.skinMat);
     cranium.position.y = 0.18;
-    cranium.scale.set(0.95, 1.05, 0.98);
+    cranium.scale.set(0.96, 1.05, 0.98);
     cranium.castShadow = true;
     this.head.add(cranium);
 
-    // Hair tuft at back/sides
     const hairBack = new THREE.Mesh(
-      new THREE.SphereGeometry(0.225, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      hairMat,
+      new THREE.SphereGeometry(0.23, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      this.hairMat,
     );
     hairBack.position.set(0, 0.2, -0.02);
     hairBack.rotation.x = -0.3;
     this.head.add(hairBack);
 
-    // Nose
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), skinMat);
-    nose.position.set(0, 0.16, 0.21);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), this.skinMat);
+    nose.position.set(0, 0.16, 0.215);
     this.head.add(nose);
 
-    // Expressive eyes + thick brows
-    const eyeGeo = new THREE.SphereGeometry(0.028, 10, 10);
-    this.leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-    this.leftEye.position.set(-0.075, 0.2, 0.19);
-    this.rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-    this.rightEye.position.set(0.075, 0.2, 0.19);
-    this.head.add(this.leftEye, this.rightEye);
+    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.03), this.hairMat);
+    smile.position.set(0, 0.1, 0.2);
+    this.head.add(smile);
 
-    const browGeo = new THREE.BoxGeometry(0.075, 0.022, 0.025);
-    const leftBrow = new THREE.Mesh(browGeo, hairMat);
-    leftBrow.position.set(-0.078, 0.245, 0.195);
+    // Eyes with crisp white sclera + iris pupil
+    const scleraGeo = new THREE.BoxGeometry(0.055, 0.045, 0.02);
+    const pupilGeo = new THREE.SphereGeometry(0.024, 10, 10);
+    const leftSclera = new THREE.Mesh(scleraGeo, scleraMat);
+    leftSclera.position.set(-0.075, 0.205, 0.188);
+    const rightSclera = new THREE.Mesh(scleraGeo, scleraMat);
+    rightSclera.position.set(0.075, 0.205, 0.188);
+    this.leftEye = new THREE.Mesh(pupilGeo, eyeMat);
+    this.leftEye.position.set(-0.075, 0.205, 0.198);
+    this.rightEye = new THREE.Mesh(pupilGeo, eyeMat);
+    this.rightEye.position.set(0.075, 0.205, 0.198);
+    this.head.add(leftSclera, rightSclera, this.leftEye, this.rightEye);
+
+    const browGeo = new THREE.BoxGeometry(0.08, 0.024, 0.025);
+    const leftBrow = new THREE.Mesh(browGeo, this.hairMat);
+    leftBrow.position.set(-0.078, 0.25, 0.198);
     leftBrow.rotation.z = 0.12;
-    const rightBrow = new THREE.Mesh(browGeo, hairMat);
-    rightBrow.position.set(0.078, 0.245, 0.195);
+    const rightBrow = new THREE.Mesh(browGeo, this.hairMat);
+    rightBrow.position.set(0.078, 0.25, 0.198);
     rightBrow.rotation.z = -0.12;
     this.head.add(leftBrow, rightBrow);
 
-    // Wide-brim Straw Sunhat
-    const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 0.33, -0.01);
-    hatGroup.rotation.x = -0.08;
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.03, 24), hatMat);
-    brim.castShadow = true;
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.17, 20), hatMat);
-    crown.position.y = 0.09;
-    crown.castShadow = true;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.242, 0.045, 20), hatBandMat);
-    band.position.y = 0.035;
-    hatGroup.add(brim, crown, band);
-    this.head.add(hatGroup);
+    this.hatMount.position.set(0, 0.33, -0.01);
+    this.head.add(this.hatMount);
 
     // --- Arms & Gloves ---
     const makeArm = (xOffset: number, isRight: boolean) => {
       const arm = new THREE.Group();
       arm.position.set(xOffset, 0.49, 0);
 
-      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.34, 6, 10), jacketMat);
+      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.34, 6, 10), this.jacketMat);
       sleeve.position.y = -0.21;
       sleeve.castShadow = true;
       arm.add(sleeve);
 
-      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.078, 10, 10), gloveMat);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), gloveMat);
       glove.position.y = -0.44;
       glove.castShadow = true;
       arm.add(glove);
@@ -241,45 +275,91 @@ export class CharacterRig {
     this.setTool('husker');
   }
 
-  private clearAndDisposeToolMount() {
+  public setCharacter(characterId: CharacterId) {
+    this.currentCharacter = characterId;
+    const def = CHARACTER_MAP[characterId] || CHARACTER_MAP.classic_farmer;
+
+    if (this.fabricTex) this.fabricTex.dispose();
+    this.fabricTex = createCrispPlaidTexture(def.jacketColor, def.shirtColor);
+    this.jacketMat.map = this.fabricTex;
+    this.jacketMat.needsUpdate = true;
+
+    this.shirtMat.color.setHex(def.shirtColor);
+    this.pantsMat.color.setHex(def.pantsColor);
+    this.packMat.color.setHex(def.packColor);
+    this.skinMat.color.setHex(def.skinColor);
+    this.hairMat.color.setHex(def.hairColor);
+    this.bandMat.color.setHex(def.bandColor);
+
+    this.rebuildHat(def);
+  }
+
+  private rebuildHat(def: (typeof CHARACTER_MAP)[CharacterId]) {
+    this.disposeChildren(this.hatMount);
+    const hatMat = new THREE.MeshLambertMaterial({ color: def.hatColor });
+    const trimMat = new THREE.MeshLambertMaterial({ color: def.bandColor });
+    this.hatMount.rotation.x = -0.08;
+
+    if (def.hatStyle === 'sunhat') {
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.03, 24), hatMat);
+      brim.castShadow = true;
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.17, 20), hatMat);
+      crown.position.y = 0.09;
+      crown.castShadow = true;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.242, 0.045, 20), trimMat);
+      band.position.y = 0.035;
+      this.hatMount.add(brim, crown, band);
+    } else if (def.hatStyle === 'ranger') {
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.4, 0.03, 20), hatMat);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.23, 0.22, 8), hatMat);
+      crown.position.y = 0.11;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.23, 0.05, 16), trimMat);
+      band.position.y = 0.04;
+      this.hatMount.add(brim, crown, band);
+    } else if (def.hatStyle === 'cap') {
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.235, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
+      const bill = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.22), trimMat);
+      bill.position.set(0, 0.02, 0.22);
+      const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.075, 0.07), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      goggles.position.set(0, 0.12, 0.21);
+      this.hatMount.add(dome, bill, goggles);
+    } else {
+      // cyber_agronomist holographic visor & tech helmet
+      const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.46), hatMat);
+      helmet.position.y = 0.08;
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.44), trimMat);
+      fin.position.set(0, 0.18, 0);
+      const visor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 0.11, 0.08),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 }),
+      );
+      visor.position.set(0, -0.09, 0.22);
+      this.hatMount.add(helmet, fin, visor);
+    }
+  }
+
+  private disposeChildren(root: THREE.Object3D) {
     const geos = new Set<THREE.BufferGeometry>();
     const mats = new Set<THREE.Material>();
-    this.handToolMount.traverse((obj) => {
+    root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         if (obj.geometry) geos.add(obj.geometry);
-        if (Array.isArray(obj.material)) {
-          obj.material.forEach((m) => mats.add(m));
-        } else if (obj.material) {
-          mats.add(obj.material);
-        }
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
+        else if (obj.material) mats.add(obj.material);
       }
     });
-    while (this.handToolMount.children.length > 0) {
-      this.handToolMount.remove(this.handToolMount.children[0]);
-    }
+    while (root.children.length > 0) root.remove(root.children[0]);
     geos.forEach((g) => g.dispose());
     mats.forEach((m) => m.dispose());
   }
 
   public dispose() {
-    const geos = new Set<THREE.BufferGeometry>();
-    const mats = new Set<THREE.Material>();
-    this.root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        if (obj.geometry) geos.add(obj.geometry);
-        if (Array.isArray(obj.material)) {
-          obj.material.forEach((m) => mats.add(m));
-        } else if (obj.material) {
-          mats.add(obj.material);
-        }
-      }
-    });
-    geos.forEach((g) => g.dispose());
-    mats.forEach((m) => m.dispose());
+    this.disposeChildren(this.root);
+    if (this.fabricTex) this.fabricTex.dispose();
   }
 
   public setTool(toolId: ToolId) {
-    this.clearAndDisposeToolMount();
+    this.disposeChildren(this.handToolMount);
     this.toolRotor = null;
 
     const tool = TOOL_MAP[toolId];
@@ -348,7 +428,6 @@ export class CharacterRig {
       pitch: number;
     },
   ) {
-    // Update backpack corn fill visual
     const fill = Math.max(0, Math.min(1, opts.bagRatio));
     if (fill > 0.02) {
       this.backpackCornPile.visible = true;
@@ -358,7 +437,6 @@ export class CharacterRig {
       this.backpackCornPile.visible = false;
     }
 
-    // Blink occasionally
     this.blinkTimer -= dt;
     if (this.blinkTimer <= 0) {
       const blink = this.blinkTimer > -0.12;
@@ -369,7 +447,6 @@ export class CharacterRig {
       }
     }
 
-    // Walk / Idle animation
     if (opts.isMoving && opts.grounded) {
       this.walkPhase += dt * (opts.isSprinting ? 14 : 9.5);
       const swing = Math.sin(this.walkPhase) * (opts.isSprinting ? 0.72 : 0.48);
@@ -397,7 +474,6 @@ export class CharacterRig {
       this.torso.rotation.x *= Math.exp(-10 * dt);
     }
 
-    // Harvesting arm animation
     if (opts.isHarvesting) {
       this.swingPhase += dt * (opts.isMotorized ? 26 : 12);
       if (opts.isMotorized) {

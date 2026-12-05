@@ -1,5 +1,5 @@
-import { RELICS, TOTAL_FIELD_LEVELS } from '../data/gameData';
-import { RelicInstance } from '../types/game';
+import { CROP_KIND_META, RELICS, TOTAL_FIELD_LEVELS } from '../data/gameData';
+import { CropKind, RelicInstance } from '../types/game';
 
 export const LOT_SIZE = 44; // Level 1 inner field (44m x 44m)
 export const HALF_LOT = LOT_SIZE / 2;
@@ -46,6 +46,7 @@ export interface LevelFieldData {
   stalkYaw: Float32Array;
   stalkPhase: Float32Array;
   stalkMaxHeight: Float32Array;
+  cropKind: Uint8Array;
   initialBiomass: Float32Array;
   biomass: Float32Array;
   totalInitialBiomass: number;
@@ -92,7 +93,15 @@ export class MultiLevelCornfield {
     const targetCount = level === 1 ? 950 : 720;
     const step = Math.max(1.22, Math.sqrt(ringArea / targetCount));
 
-    const coords: { x: number; z: number; yaw: number; phase: number; initBio: number; maxH: number }[] = [];
+    const coords: {
+      x: number;
+      z: number;
+      yaw: number;
+      phase: number;
+      initBio: number;
+      maxH: number;
+      kind: CropKind;
+    }[] = [];
 
     const steps = Math.ceil((outerHalf * 2) / step);
     for (let gz = 0; gz < steps; gz++) {
@@ -106,20 +115,30 @@ export class MultiLevelCornfield {
         const hash = Math.sin((gx + level * 31) * 12.9898 + (gz + level * 17) * 78.233) * 43758.5453;
         const frac1 = hash - Math.floor(hash);
         const frac2 = hash * 1.73 - Math.floor(hash * 1.73);
+        const frac3 = hash * 2.57 - Math.floor(hash * 2.57);
 
         const wx = baseX + (frac1 - 0.5) * step * 0.24;
         const wz = baseZ + (frac2 - 0.5) * step * 0.34;
         if (isClearedPropFootprint(wx, wz, outerHalf)) continue;
 
+        let kind: CropKind = 0;
+        if (coords.length >= 8) {
+          if (frac3 > 0.942) kind = 1; // Starlight Sun-Corn (~5.8%)
+          else if (frac3 > 0.892) kind = 2; // Crimson Turbo Maize (~5.0%)
+        }
+
         const patch = pseudoNoise(wx, wz);
-        const initBio = Math.max(0.75, Math.min(1.55, 0.95 + (level - 1) * 0.04 + patch * 0.22));
+        const initBio =
+          Math.max(0.75, Math.min(1.55, 0.95 + (level - 1) * 0.04 + patch * 0.22)) *
+          CROP_KIND_META[kind].bioMult;
         coords.push({
           x: wx,
           z: wz,
           yaw: frac1 * Math.PI * 2,
           phase: frac2 * Math.PI * 2,
           initBio,
-          maxH: 1.85 + Math.min(0.85, initBio * 0.55),
+          maxH: (1.85 + Math.min(0.85, initBio * 0.55)) * (kind === 1 ? 1.12 : 1.0),
+          kind,
         });
       }
     }
@@ -130,6 +149,7 @@ export class MultiLevelCornfield {
     const stalkYaw = new Float32Array(count);
     const stalkPhase = new Float32Array(count);
     const stalkMaxHeight = new Float32Array(count);
+    const cropKind = new Uint8Array(count);
     const initialBiomass = new Float32Array(count);
     const biomass = new Float32Array(count);
 
@@ -144,6 +164,7 @@ export class MultiLevelCornfield {
       stalkYaw[i] = c.yaw;
       stalkPhase[i] = c.phase;
       stalkMaxHeight[i] = c.maxH;
+      cropKind[i] = c.kind;
       initialBiomass[i] = c.initBio;
       const savedVal = useSaved ? saved[i] : c.initBio;
       biomass[i] =
@@ -171,6 +192,7 @@ export class MultiLevelCornfield {
       stalkYaw,
       stalkPhase,
       stalkMaxHeight,
+      cropKind,
       initialBiomass,
       biomass,
       totalInitialBiomass,
@@ -248,15 +270,72 @@ export class MultiLevelCornfield {
     return cnt > 0 ? sum / cnt : 1;
   }
 
+  public findNearestStalk(
+    currentLevel: number,
+    wx: number,
+    wz: number,
+    radius: number,
+  ): { kind: CropKind; biomass: number; maxBiomass: number } | null {
+    const minCx = Math.floor((wx - radius) / SPATIAL_CELL_SIZE);
+    const maxCx = Math.floor((wx + radius) / SPATIAL_CELL_SIZE);
+    const minCz = Math.floor((wz - radius) / SPATIAL_CELL_SIZE);
+    const maxCz = Math.floor((wz + radius) / SPATIAL_CELL_SIZE);
+    const rSq = radius * radius;
+    let bestDSq = Number.POSITIVE_INFINITY;
+    let best: { kind: CropKind; biomass: number; maxBiomass: number } | null = null;
+
+    for (let lvl = Math.max(1, currentLevel - 1); lvl <= currentLevel; lvl++) {
+      const data = this.levels.get(lvl);
+      if (!data) continue;
+      for (let cz = minCz; cz <= maxCz; cz++) {
+        for (let cx = minCx; cx <= maxCx; cx++) {
+          const bucket = data.spatialBuckets.get(spatialKey(cx, cz));
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k++) {
+            const i = bucket[k];
+            if (data.biomass[i] <= 0.001) continue;
+            const dx = data.stalkX[i] - wx;
+            const dz = data.stalkZ[i] - wz;
+            const dSq = dx * dx + dz * dz;
+            if (dSq <= rSq && dSq < bestDSq) {
+              bestDSq = dSq;
+              best = {
+                kind: data.cropKind[i] as CropKind,
+                biomass: data.biomass[i],
+                maxBiomass: data.initialBiomass[i],
+              };
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
+
   public harvestAt(
     currentLevel: number,
     wx: number,
     wz: number,
     radius: number,
     kgBudget: number,
-  ): { kgHarvested: number; changedByLevel: Map<number, number[]> } {
+  ): {
+    kgHarvested: number;
+    weightedValueMult: number;
+    harvestedRareKinds: CropKind[];
+    stalksCleared: number;
+    changedByLevel: Map<number, number[]>;
+  } {
     const changedByLevel = new Map<number, number[]>();
-    if (kgBudget <= 0) return { kgHarvested: 0, changedByLevel };
+    const harvestedRareKinds: CropKind[] = [];
+    if (kgBudget <= 0) {
+      return {
+        kgHarvested: 0,
+        weightedValueMult: 1,
+        harvestedRareKinds,
+        stalksCleared: 0,
+        changedByLevel,
+      };
+    }
 
     const minCx = Math.floor((wx - radius) / SPATIAL_CELL_SIZE);
     const maxCx = Math.floor((wx + radius) / SPATIAL_CELL_SIZE);
@@ -287,11 +366,21 @@ export class MultiLevelCornfield {
       }
     }
 
-    if (candidates.length === 0) return { kgHarvested: 0, changedByLevel };
+    if (candidates.length === 0) {
+      return {
+        kgHarvested: 0,
+        weightedValueMult: 1,
+        harvestedRareKinds,
+        stalksCleared: 0,
+        changedByLevel,
+      };
+    }
     candidates.sort((a, b) => a.dist - b.dist);
 
     let remainingKgBudget = kgBudget;
     let totalKgHarvested = 0;
+    let weightedValueSum = 0;
+    let stalksCleared = 0;
 
     for (const c of candidates) {
       if (remainingKgBudget <= 0.0001) break;
@@ -300,10 +389,18 @@ export class MultiLevelCornfield {
       const maxBioByBudget = remainingKgBudget / data.kgPerBiomass;
       const takeBio = Math.min(curBio, maxBioByBudget);
       if (takeBio > 0) {
-        data.biomass[c.idx] = curBio - takeBio < 0.03 ? 0 : curBio - takeBio;
+        const clearedNow = curBio - takeBio < 0.03;
+        data.biomass[c.idx] = clearedNow ? 0 : curBio - takeBio;
         const kg = takeBio * data.kgPerBiomass;
+        const kind = data.cropKind[c.idx] as CropKind;
         totalKgHarvested += kg;
+        weightedValueSum += kg * CROP_KIND_META[kind].valueMult;
         remainingKgBudget -= kg;
+
+        if (clearedNow) {
+          stalksCleared += 1;
+          if (kind !== 0) harvestedRareKinds.push(kind);
+        }
 
         let list = changedByLevel.get(c.level);
         if (!list) {
@@ -314,7 +411,13 @@ export class MultiLevelCornfield {
       }
     }
 
-    return { kgHarvested: totalKgHarvested, changedByLevel };
+    return {
+      kgHarvested: totalKgHarvested,
+      weightedValueMult: totalKgHarvested > 0 ? weightedValueSum / totalKgHarvested : 1,
+      harvestedRareKinds,
+      stalksCleared,
+      changedByLevel,
+    };
   }
 }
 

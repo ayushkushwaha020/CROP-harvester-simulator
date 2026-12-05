@@ -7,12 +7,14 @@ import { SupplyTerminalModal } from './components/SupplyTerminalModal';
 import { ToastFeed } from './components/ToastFeed';
 import { CornfieldScene } from './engine/CornfieldScene';
 import {
+  CharacterId,
   GameStatsSnapshot,
   PovMode,
   RobotUpgradeId,
   ToastItem,
   ToolId,
   UpgradeId,
+  YardUpgradeId,
 } from './types/game';
 
 const HUD_SCALE_KEY = 'every_last_grain_hud_scale';
@@ -34,9 +36,11 @@ const INITIAL_STATS: GameStatsSnapshot = {
   xp: 0,
   xpToNext: 40,
   skillPoints: 0,
+  characterId: 'classic_farmer',
   equippedTool: 'husker',
   unlockedTools: ['husker'],
   upgrades: { bag: 0, motor: 0, nozzle: 0, contract: 0, boots: 0 },
+  yardUpgrades: { grainDryer: 0, turboAuger: 0, coopTruck: 0 },
   hasRobot: false,
   robotUpgrades: { robotSpeed: 0, robotCapacity: 0, robotReturn: 0 },
   robotStateLabel: 'Standby at Shop',
@@ -48,6 +52,11 @@ const INITIAL_STATS: GameStatsSnapshot = {
   nearHopper: true,
   nearRelicDistance: null,
   lookingAtCrop: false,
+  targetCrop: null,
+  feverMult: 1.0,
+  feverRemaining: 0,
+  activeCrows: 0,
+  activeContract: null,
   frenzyCooldown: 0,
   frenzyActive: 0,
   pointerLocked: false,
@@ -302,6 +311,7 @@ export function App() {
         onTriggerFrenzy={() => sceneRef.current?.triggerFrenzy()}
         onResetLot={handleResetLot}
         onSetPov={(mode: PovMode) => sceneRef.current?.setPovMode(mode)}
+        onCycleCharacter={() => sceneRef.current?.cycleCharacter()}
       />
 
       <ToastFeed toasts={toasts} />
@@ -310,10 +320,12 @@ export function App() {
         <SupplyTerminalModal
           stats={stats}
           onClose={() => setModal(null)}
+          onSelectCharacter={(id: CharacterId) => sceneRef.current?.setCharacter(id)}
           onBuyOrEquipTool={(id: ToolId) => sceneRef.current?.buyOrEquipTool(id)}
           onBuyUpgrade={(id: UpgradeId, cost: number, max: number) =>
             sceneRef.current?.buyUpgrade(id, cost, max)
           }
+          onBuyYardUpgrade={(id: YardUpgradeId) => sceneRef.current?.buyYardUpgrade(id)}
           onBuyRobot={() => sceneRef.current?.buyRobot()}
           onBuyRobotUpgrade={(id: RobotUpgradeId, cost: number, max: number) =>
             sceneRef.current?.buyRobotUpgrade(id, cost, max)

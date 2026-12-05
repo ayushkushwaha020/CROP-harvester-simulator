@@ -13,6 +13,7 @@ export interface AnimatedFarmProps {
   clouds: THREE.Group;
   beaconLight: THREE.Mesh;
   scaleBoard: ScaleDisplayBoard;
+  updateYardTier: (dryerLv: number, augerLv: number, truckLv: number) => void;
   dispose: () => void;
 }
 
@@ -186,6 +187,51 @@ export function buildFarmsteadAndLandscape(scene: THREE.Scene): AnimatedFarmProp
   );
   hopperRing.position.set(0, 0.16, 0);
   hub.add(hopperRing);
+
+  // Brick Grain Dryer beside Silo (unlocked via Yard Upgrades)
+  const dryerGroup = new THREE.Group();
+  dryerGroup.position.set(-4.1, 0, 1.8);
+  dryerGroup.visible = false;
+  const brickMat = new THREE.MeshLambertMaterial({ color: 0x9a3412 });
+  const hearthGlow = new THREE.MeshBasicMaterial({ color: 0xfb923c });
+  const dryerBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.6, 2.2), brickMat);
+  dryerBody.position.y = 1.8;
+  dryerBody.castShadow = true;
+  const dryerArch = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.16), hearthGlow);
+  dryerArch.position.set(0, 0.55, 1.12);
+  const dryerCap = new THREE.Mesh(new THREE.ConeGeometry(1.65, 1.1, 4), hoopMat);
+  dryerCap.rotation.y = Math.PI / 4;
+  dryerCap.position.y = 4.15;
+  dryerGroup.add(dryerBody, dryerArch, dryerCap);
+  hub.add(dryerGroup);
+
+  // Turbo Auger Collar on Weigh Hopper
+  const augerCollar = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.08, 8, 16), hopperMat);
+  augerCollar.position.set(0.6, 2.4, 0.6);
+  augerCollar.visible = false;
+  hub.add(augerCollar);
+
+  // Co-op Harvest Truck parked near Barn
+  const truckGroup = new THREE.Group();
+  truckGroup.position.set(2.5, 0, -4.5);
+  truckGroup.visible = false;
+  const truckCab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.4, 1.6), new THREE.MeshLambertMaterial({ color: 0x15803d }));
+  truckCab.position.set(0, 1.0, 1.2);
+  truckCab.castShadow = true;
+  const truckBed = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 2.4), new THREE.MeshLambertMaterial({ color: 0xd97706 }));
+  truckBed.position.set(0, 0.85, -0.9);
+  truckBed.castShadow = true;
+  const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.22, 12);
+  wheelGeo.rotateZ(Math.PI / 2);
+  for (const wx of [-0.9, 0.9]) {
+    for (const wz of [-1.4, 1.3]) {
+      const w = new THREE.Mesh(wheelGeo, new THREE.MeshLambertMaterial({ color: 0x1c1917 }));
+      w.position.set(wx, 0.4, wz);
+      truckGroup.add(w);
+    }
+  }
+  truckGroup.add(truckCab, truckBed);
+  hub.add(truckGroup);
 
   scene.add(hub);
 
@@ -441,6 +487,12 @@ export function buildFarmsteadAndLandscape(scene: THREE.Scene): AnimatedFarmProp
     scaleBoard.texture.dispose();
   };
 
+  const updateYardTier = (dryerLv: number, augerLv: number, truckLv: number) => {
+    dryerGroup.visible = dryerLv >= 1;
+    augerCollar.visible = augerLv >= 1;
+    truckGroup.visible = truckLv >= 1;
+  };
+
   return {
     hopperRing,
     siloTurbine,
@@ -448,6 +500,7 @@ export function buildFarmsteadAndLandscape(scene: THREE.Scene): AnimatedFarmProp
     clouds,
     beaconLight,
     scaleBoard,
+    updateYardTier,
     dispose,
   };
 }
