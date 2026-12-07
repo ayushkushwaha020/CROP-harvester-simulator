@@ -98,22 +98,22 @@ export class CharacterRig {
       const leg = new THREE.Group();
       leg.position.set(xOffset, 0, 0);
 
-      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.36, 6, 12), this.pantsMat);
-      thigh.position.y = -0.25;
+      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 0.24), this.pantsMat);
+      thigh.position.y = -0.24;
       thigh.castShadow = true;
       leg.add(thigh);
 
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.122, 0.08, 12), this.pantsMat);
-      cuff.position.y = -0.5;
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.26), this.pantsMat);
+      cuff.position.y = -0.49;
       leg.add(cuff);
 
-      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.112, 0.2, 12), bootMat);
-      bootShaft.position.y = -0.64;
+      const bootShaft = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.2, 0.26), bootMat);
+      bootShaft.position.y = -0.62;
       bootShaft.castShadow = true;
       leg.add(bootShaft);
 
-      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.195, 0.115, 0.31), bootMat);
-      bootSole.position.set(0, -0.78, 0.045);
+      const bootSole = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.1, 0.32), bootMat);
+      bootSole.position.set(0, -0.77, 0.03);
       bootSole.castShadow = true;
       leg.add(bootSole);
 
@@ -124,34 +124,31 @@ export class CharacterRig {
     this.rightLeg = makeLeg(0.14);
     this.hips.add(this.leftLeg, this.rightLeg);
 
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.09, 14), strapMat);
-    belt.scale.set(1.12, 1, 0.78);
-    belt.position.y = 0.03;
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.1, 0.34), strapMat);
+    belt.position.y = 0.04;
     this.hips.add(belt);
 
     const buckle = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 0.08, 0.045),
+      new THREE.BoxGeometry(0.12, 0.09, 0.05),
       new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.8, roughness: 0.25 }),
     );
-    buckle.position.set(0, 0.03, 0.195);
+    buckle.position.set(0, 0.04, 0.18);
     this.hips.add(buckle);
 
-    this.torso.position.y = 0.06;
+    this.torso.position.y = 0.08;
     this.hips.add(this.torso);
 
-    const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.225, 0.56, 14), this.jacketMat);
-    chest.scale.set(1.15, 1, 0.79);
-    chest.position.y = 0.28;
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.6, 0.32), this.jacketMat);
+    chest.position.y = 0.3;
     chest.castShadow = true;
     this.torso.add(chest);
 
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.045, 8, 16), this.bandMat);
-    collar.rotation.x = Math.PI / 2;
-    collar.position.y = 0.54;
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.08, 0.34), this.bandMat);
+    collar.position.y = 0.58;
     this.torso.add(collar);
 
-    const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.44, 0.04), this.shirtMat);
-    shirtFront.position.set(0, 0.31, 0.185);
+    const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.44, 0.04), this.shirtMat);
+    shirtFront.position.set(0, 0.31, 0.17);
     this.torso.add(shirtFront);
 
     // Harvest Utility Backpack
@@ -166,8 +163,7 @@ export class CharacterRig {
     packPocket.position.set(0, -0.1, -0.15);
     packGroup.add(packPocket);
 
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.44, 12), this.bandMat);
-    roll.rotation.z = Math.PI / 2;
+    const roll = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.14, 0.14), this.bandMat);
     roll.position.set(0, -0.28, -0.02);
     packGroup.add(roll);
 
@@ -178,7 +174,7 @@ export class CharacterRig {
     }
 
     this.backpackCornPile = new THREE.Mesh(
-      new THREE.SphereGeometry(0.19, 12, 10),
+      new THREE.BoxGeometry(0.36, 0.28, 0.22),
       new THREE.MeshStandardMaterial({
         color: 0xfacc15,
         roughness: 0.45,
@@ -193,69 +189,62 @@ export class CharacterRig {
 
     this.torso.add(packGroup);
 
-    // --- Expressive Head & Hat Mount ---
+    // --- Expressive Minecraft + Roblox Voxel Head & Hat Mount ---
     this.head.position.y = 0.62;
     this.torso.add(this.head);
 
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.225, 18, 16), this.skinMat);
-    cranium.position.y = 0.18;
-    cranium.scale.set(0.96, 1.05, 0.98);
+    const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.44, 0.44), this.skinMat);
+    cranium.position.y = 0.22;
     cranium.castShadow = true;
     this.head.add(cranium);
 
-    const hairBack = new THREE.Mesh(
-      new THREE.SphereGeometry(0.23, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      this.hairMat,
-    );
-    hairBack.position.set(0, 0.2, -0.02);
-    hairBack.rotation.x = -0.3;
+    const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.24), this.hairMat);
+    hairBack.position.set(0, 0.34, -0.12);
     this.head.add(hairBack);
 
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), this.skinMat);
-    nose.position.set(0, 0.16, 0.215);
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.05), this.skinMat);
+    nose.position.set(0, 0.17, 0.23);
     this.head.add(nose);
 
-    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.03), this.hairMat);
-    smile.position.set(0, 0.1, 0.2);
+    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.03), this.hairMat);
+    smile.position.set(0, 0.1, 0.22);
     this.head.add(smile);
 
-    // Eyes with crisp white sclera + iris pupil
-    const scleraGeo = new THREE.BoxGeometry(0.055, 0.045, 0.02);
-    const pupilGeo = new THREE.SphereGeometry(0.024, 10, 10);
+    // Crisp 2x2 Minecraft/Roblox Eyes with bright sclera + pupil + glint
+    const scleraGeo = new THREE.BoxGeometry(0.08, 0.065, 0.025);
+    const pupilGeo = new THREE.BoxGeometry(0.045, 0.055, 0.03);
     const leftSclera = new THREE.Mesh(scleraGeo, scleraMat);
-    leftSclera.position.set(-0.075, 0.205, 0.188);
+    leftSclera.position.set(-0.095, 0.24, 0.22);
     const rightSclera = new THREE.Mesh(scleraGeo, scleraMat);
-    rightSclera.position.set(0.075, 0.205, 0.188);
+    rightSclera.position.set(0.095, 0.24, 0.22);
     this.leftEye = new THREE.Mesh(pupilGeo, eyeMat);
-    this.leftEye.position.set(-0.075, 0.205, 0.198);
+    this.leftEye.position.set(-0.095, 0.24, 0.225);
     this.rightEye = new THREE.Mesh(pupilGeo, eyeMat);
-    this.rightEye.position.set(0.075, 0.205, 0.198);
+    this.rightEye.position.set(0.095, 0.24, 0.225);
     this.head.add(leftSclera, rightSclera, this.leftEye, this.rightEye);
 
-    const browGeo = new THREE.BoxGeometry(0.08, 0.024, 0.025);
+    const browGeo = new THREE.BoxGeometry(0.1, 0.035, 0.035);
     const leftBrow = new THREE.Mesh(browGeo, this.hairMat);
-    leftBrow.position.set(-0.078, 0.25, 0.198);
-    leftBrow.rotation.z = 0.12;
+    leftBrow.position.set(-0.095, 0.295, 0.225);
     const rightBrow = new THREE.Mesh(browGeo, this.hairMat);
-    rightBrow.position.set(0.078, 0.25, 0.198);
-    rightBrow.rotation.z = -0.12;
+    rightBrow.position.set(0.095, 0.295, 0.225);
     this.head.add(leftBrow, rightBrow);
 
-    this.hatMount.position.set(0, 0.33, -0.01);
+    this.hatMount.position.set(0, 0.44, 0);
     this.head.add(this.hatMount);
 
-    // --- Arms & Gloves ---
+    // --- Blocky Arms & Gloves ---
     const makeArm = (xOffset: number, isRight: boolean) => {
       const arm = new THREE.Group();
-      arm.position.set(xOffset, 0.49, 0);
+      arm.position.set(xOffset, 0.52, 0);
 
-      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.34, 6, 10), this.jacketMat);
-      sleeve.position.y = -0.21;
+      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.42, 0.2), this.jacketMat);
+      sleeve.position.y = -0.2;
       sleeve.castShadow = true;
       arm.add(sleeve);
 
-      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), gloveMat);
-      glove.position.y = -0.44;
+      const glove = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.18, 0.19), gloveMat);
+      glove.position.y = -0.45;
       glove.castShadow = true;
       arm.add(glove);
 
@@ -268,8 +257,8 @@ export class CharacterRig {
       return arm;
     };
 
-    this.leftArm = makeArm(-0.33, false);
-    this.rightArm = makeArm(0.33, true);
+    this.leftArm = makeArm(-0.38, false);
+    this.rightArm = makeArm(0.38, true);
     this.torso.add(this.leftArm, this.rightArm);
 
     this.setTool('husker');
@@ -301,27 +290,28 @@ export class CharacterRig {
     this.hatMount.rotation.x = -0.08;
 
     if (def.hatStyle === 'sunhat') {
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.03, 24), hatMat);
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.06, 0.84), hatMat);
       brim.castShadow = true;
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.17, 20), hatMat);
-      crown.position.y = 0.09;
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.2, 0.48), hatMat);
+      crown.position.y = 0.12;
       crown.castShadow = true;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.242, 0.045, 20), trimMat);
-      band.position.y = 0.035;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.5), trimMat);
+      band.position.y = 0.06;
       this.hatMount.add(brim, crown, band);
     } else if (def.hatStyle === 'ranger') {
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.4, 0.03, 20), hatMat);
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.23, 0.22, 8), hatMat);
-      crown.position.y = 0.11;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.23, 0.05, 16), trimMat);
-      band.position.y = 0.04;
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.76), hatMat);
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.46), hatMat);
+      crown.position.y = 0.12;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.48), trimMat);
+      band.position.y = 0.06;
       this.hatMount.add(brim, crown, band);
     } else if (def.hatStyle === 'cap') {
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.235, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hatMat);
-      const bill = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.22), trimMat);
-      bill.position.set(0, 0.02, 0.22);
-      const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.075, 0.07), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      goggles.position.set(0, 0.12, 0.21);
+      const dome = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.2, 0.48), hatMat);
+      dome.position.y = 0.08;
+      const bill = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.28), trimMat);
+      bill.position.set(0, 0.02, 0.26);
+      const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      goggles.position.set(0, 0.12, 0.23);
       this.hatMount.add(dome, bill, goggles);
     } else {
       // cyber_agronomist holographic visor & tech helmet

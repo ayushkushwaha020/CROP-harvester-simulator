@@ -757,8 +757,8 @@ export class CornfieldScene {
           vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.28, h));
           col = mix(col, topColor, smoothstep(0.25, 0.85, h));
           float sunAmt = max(dot(normalize(vDir), sunDir), 0.0);
-          col += vec3(1.0, 0.78, 0.42) * pow(sunAmt, 12.0) * 0.45;
-          col += vec3(1.0, 0.95, 0.82) * pow(sunAmt, 180.0) * 1.1;
+          col += vec3(1.0, 0.85, 0.54) * pow(sunAmt, 7.0) * 0.55;
+          col += vec3(1.0, 0.96, 0.84) * smoothstep(0.9965, 0.9994, sunAmt) * 1.45;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -766,10 +766,10 @@ export class CornfieldScene {
     this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(this.skyMesh);
 
-    const hemi = new THREE.HemisphereLight(0xfff1c4, 0x43301c, 1.05);
+    const hemi = new THREE.HemisphereLight(0xfffbeb, 0x43301c, 1.32);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffe0a3, 2.25);
+    const sun = new THREE.DirectionalLight(0xffe6b3, 2.45);
     sun.position.copy(sunDir).multiplyScalar(62);
     sun.castShadow = true;
     const shadowSize = this.isLowPowerMobile ? 512 : 2048;
