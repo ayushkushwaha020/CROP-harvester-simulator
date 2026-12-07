@@ -25,8 +25,6 @@ import {
   LevelFieldData,
   MultiLevelCornfield,
 } from './cornfield';
-import { CrowFlockManager } from './crowHazard';
-import { getDifficultyProfile } from './difficultyCurve';
 import {
   buildCornCobsAndTasselGeometry,
   buildCornLeafCanopyGeometry,
@@ -277,8 +275,6 @@ export class CornfieldScene {
   private frenzyCooldown = 0;
   private feverMult = 1.0;
   private feverTimer = 0;
-  private sessionPlaySeconds = 0;
-  private crowFlock = new CrowFlockManager();
   private currentTargetCrop: TargetCropInfo | null = null;
   private activeContract: (GrainContractSnapshot & { kind: 'cut' | 'kg' | 'sell' }) | null = null;
   private contractCooldown = 3.0;
@@ -422,7 +418,6 @@ export class CornfieldScene {
     this.characterRig.setTool(this.equippedTool);
     this.scene.add(this.characterRig.root);
     this.scene.add(this.robot.root);
-    this.scene.add(this.crowFlock.root);
     this.farmProps.updateYardTier(
       this.yardUpgrades.grainDryer,
       this.yardUpgrades.turboAuger,
@@ -669,10 +664,8 @@ export class CornfieldScene {
     this.upgrades = { bag: 0, motor: 0, nozzle: 0, contract: 0, boots: 0 };
     this.yardUpgrades = { grainDryer: 0, turboAuger: 0, coopTruck: 0 };
     this.farmProps?.updateYardTier(0, 0, 0);
-    this.crowFlock.reset();
     this.feverMult = 1.0;
     this.feverTimer = 0;
-    this.sessionPlaySeconds = 0;
     this.rollNewContract();
     this.hasRobot = false;
     this.robotUpgrades = { robotSpeed: 0, robotCapacity: 0, robotReturn: 0 };
@@ -2049,7 +2042,6 @@ export class CornfieldScene {
 
     this.characterRig?.dispose();
     this.robot.dispose();
-    this.crowFlock.dispose();
     this.farmProps?.dispose();
 
     this.renderer.dispose();
@@ -2083,38 +2075,6 @@ export class CornfieldScene {
       this.updateTimers(dt);
       this.updateContracts(dt);
       this.updateRelics(dt, elapsed);
-      const diff = getDifficultyProfile(this.sessionPlaySeconds);
-      this.crowFlock.update(dt, elapsed, {
-        active: diff.hazardsEnabled && (this.clearedPctCache >= 10 || this.currentFieldLevel >= 2),
-        outerHalf: getLevelBounds(this.currentFieldLevel).outerHalf,
-        playerX: this.playerPos.x,
-        playerZ: this.playerPos.z,
-        playerHarvesting: this.isHarvestingNow,
-        playerReach: this.getEffectiveReach(),
-        onFlockSpawned: () => {
-          soundEngine.playRelic();
-          this.onToast({
-            title: 'CROW FLOCK SPOTTED IN CORN!',
-            subtitle: 'Sprint or slash near the circling crows for bonus cash!',
-            tone: 'amber',
-          });
-        },
-        onScatterFlock: (fx, fz) => {
-          const reward = 30 * this.currentFieldLevel;
-          this.cash += reward;
-          this.totalEarned += reward;
-          this.grantXp(16);
-          this.boostFever(0.35);
-          soundEngine.playRelic();
-          this.spawnChaffParticles(fx, fz, 8);
-          this.onToast({
-            title: `CROWS SCATTERED! +$${reward}`,
-            subtitle: '+16 XP & Harvest Fever boosted!',
-            tone: 'emerald',
-          });
-          this.checkAndTriggerAutoFieldUnlock();
-        },
-      });
     }
     this.updateMovement(dt);
     this.updateCameraPov(dt);
@@ -2306,7 +2266,6 @@ export class CornfieldScene {
   }
 
   private updateTimers(dt: number) {
-    this.sessionPlaySeconds += dt;
     if (this.frenzyActive > 0) {
       this.frenzyActive = Math.max(0, this.frenzyActive - dt);
     }
@@ -2547,7 +2506,6 @@ export class CornfieldScene {
       const {
         kgHarvested,
         weightedValueMult,
-        harvestedRareKinds,
         stalksCleared,
         changedByLevel,
       } = this.field.harvestAt(
@@ -2575,26 +2533,6 @@ export class CornfieldScene {
           this.advanceContract('cut', stalksCleared);
         }
         this.advanceContract('kg', kgHarvested);
-
-        for (const rk of harvestedRareKinds) {
-          if (rk === 1) {
-            this.boostFever(0.25);
-            this.onToast({
-              title: '✨ STARLIGHT SUN-CORN!',
-              subtitle: 'Golden kernels worth 3.2x Cash per kg!',
-              tone: 'amber',
-            });
-          } else if (rk === 2) {
-            this.grantXp(15);
-            this.frenzyCooldown = Math.max(0, this.frenzyCooldown - 6);
-            this.boostFever(0.22);
-            this.onToast({
-              title: '🔴 CRIMSON TURBO MAIZE!',
-              subtitle: '+15 XP & -6s Harvest Frenzy cooldown!',
-              tone: 'rose',
-            });
-          }
-        }
 
         if (autoKg > 0) {
           const earned = autoKg * this.getEffectivePricePerKg() * weightedValueMult * this.feverMult;
@@ -2843,7 +2781,7 @@ export class CornfieldScene {
       targetCrop: this.currentTargetCrop ? { ...this.currentTargetCrop } : null,
       feverMult: this.feverMult,
       feverRemaining: this.feverTimer,
-      activeCrows: this.crowFlock.flocks.length,
+      activeCrows: 0,
       activeContract: this.activeContract
         ? {
             id: this.activeContract.id,

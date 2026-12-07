@@ -54,12 +54,6 @@ export interface LevelFieldData {
   spatialBuckets: Map<number, number[]>;
 }
 
-function pseudoNoise(x: number, z: number): number {
-  const n1 = Math.sin(x * 0.22) * Math.cos(z * 0.24);
-  const n2 = Math.sin(x * 0.48 + 1.3) * Math.sin(z * 0.41 - 0.7) * 0.5;
-  return (n1 + n2) * 0.5;
-}
-
 function isClearedPropFootprint(wx: number, wz: number, boundaryHalf: number): boolean {
   if (Math.hypot(wx - HOPPER_POS.x, wz - HOPPER_POS.z) < HOPPER_CLEAR_RADIUS) return true;
   if (
@@ -115,29 +109,21 @@ export class MultiLevelCornfield {
         const hash = Math.sin((gx + level * 31) * 12.9898 + (gz + level * 17) * 78.233) * 43758.5453;
         const frac1 = hash - Math.floor(hash);
         const frac2 = hash * 1.73 - Math.floor(hash * 1.73);
-        const frac3 = hash * 2.57 - Math.floor(hash * 2.57);
 
         const wx = baseX + (frac1 - 0.5) * step * 0.24;
         const wz = baseZ + (frac2 - 0.5) * step * 0.34;
         if (isClearedPropFootprint(wx, wz, outerHalf)) continue;
 
-        let kind: CropKind = 0;
-        if (coords.length >= 8) {
-          if (frac3 > 0.942) kind = 1; // Starlight Sun-Corn (~5.8%)
-          else if (frac3 > 0.892) kind = 2; // Crimson Turbo Maize (~5.0%)
-        }
-
-        const patch = pseudoNoise(wx, wz);
-        const initBio =
-          Math.max(0.75, Math.min(1.55, 0.95 + (level - 1) * 0.04 + patch * 0.22)) *
-          CROP_KIND_META[kind].bioMult;
+        // Uniform single crop type per level band: Levels 1-5 Makka, 6-10 Bajra, 11-15 Jowar, then repeat
+        const kind: CropKind = (Math.floor((level - 1) / 5) % 3) as CropKind;
+        const initBio = Number((1.0 + (level - 1) * 0.04).toFixed(2));
         coords.push({
           x: wx,
           z: wz,
           yaw: frac1 * Math.PI * 2,
           phase: frac2 * Math.PI * 2,
           initBio,
-          maxH: (1.85 + Math.min(0.85, initBio * 0.55)) * (kind === 1 ? 1.12 : 1.0),
+          maxH: 2.1 + Math.min(0.45, (level - 1) * 0.025),
           kind,
         });
       }

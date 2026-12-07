@@ -264,9 +264,9 @@ export const CROP_KIND_META: Record<
   CropKind,
   { name: string; colorHex: number; bioMult: number; valueMult: number }
 > = {
-  0: { name: 'Golden Maize', colorHex: 0x84cc16, bioMult: 1.0, valueMult: 1.0 },
-  1: { name: 'Starlight Sun-Corn', colorHex: 0xfacc15, bioMult: 1.2, valueMult: 3.2 },
-  2: { name: 'Crimson Turbo Maize', colorHex: 0xfb7185, bioMult: 1.15, valueMult: 2.1 },
+  0: { name: 'Makka (Maize)', colorHex: 0x84cc16, bioMult: 1.0, valueMult: 1.0 },
+  1: { name: 'Bajra (Pearl Millet)', colorHex: 0xfbbf24, bioMult: 1.0, valueMult: 1.5 },
+  2: { name: 'Jowar (Golden Sorghum)', colorHex: 0x34d399, bioMult: 1.0, valueMult: 2.1 },
 };
 
 export const ROBOT_UPGRADES: RobotUpgradeDef[] = [
