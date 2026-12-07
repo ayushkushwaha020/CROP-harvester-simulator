@@ -175,6 +175,7 @@ export interface GameStatsSnapshot {
   yardUpgrades: Record<YardUpgradeId, number>;
   hasRobot: boolean;
   robotUpgrades: Record<RobotUpgradeId, number>;
+  robotFleet: Record<RobotUpgradeId, number>[];
   robotStateLabel: string;
   robotCarryKg: number;
   robotTripCount: number;

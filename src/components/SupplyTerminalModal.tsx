@@ -26,7 +26,7 @@ interface SupplyTerminalModalProps {
   onBuyUpgrade: (id: UpgradeId, cost: number, maxLevel: number) => void;
   onBuyYardUpgrade: (id: YardUpgradeId) => void;
   onBuyRobot: () => void;
-  onBuyRobotUpgrade: (id: RobotUpgradeId, cost: number, maxLevel: number) => void;
+  onBuyRobotUpgrade: (id: RobotUpgradeId, cost: number, maxLevel: number, unitIndex?: number) => void;
 }
 
 export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
@@ -305,96 +305,129 @@ export const SupplyTerminalModal: React.FC<SupplyTerminalModalProps> = ({
               </div>
             </div>
 
-            {/* Robot Delivery System */}
+            {/* Robot Delivery System (Unlimited Sequential Auto-Cart Fleet) */}
             <div>
               <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-400">
                 <Bot className="h-4 w-4" />
-                Delivery Robot &amp; Upgrades
+                Auto-Cart Delivery Bots ({stats.robotFleet.length} Active)
               </div>
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3.5">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-stone-100">
-                        Checkpoint Delivery Robot
-                      </span>
-                      {stats.hasRobot && (
-                        <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                          Active ({stats.robotShopDeliveries} cycles)
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs text-stone-300">
-                      Transports ~half your sack per trip to the checkpoint harvester (mail) instead
-                      of walking back; after 2 trips, delivers the full sack and returns the
-                      completed item to the shop.
-                    </p>
-                  </div>
-
-                  <button
-                    onClick={onBuyRobot}
-                    disabled={stats.hasRobot || stats.cash < ROBOT_PURCHASE_COST}
-                    className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-                      stats.hasRobot
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 cursor-default'
-                        : stats.cash >= ROBOT_PURCHASE_COST
-                          ? 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
-                          : 'bg-stone-800 text-stone-500 cursor-not-allowed'
-                    }`}
-                  >
-                    {stats.hasRobot ? 'DEPLOYED' : `$${ROBOT_PURCHASE_COST}`}
-                  </button>
-                </div>
-
-                {ROBOT_UPGRADES.map((up) => {
-                  const lvl = stats.robotUpgrades[up.id] || 0;
-                  const isMax = lvl >= up.maxLevel;
-                  const cost = getUpgradeCost(up, lvl);
-                  const canAfford = stats.hasRobot && stats.cash >= cost && !isMax;
-
+              <div className="space-y-3">
+                {stats.robotFleet.map((unit, unitIdx) => {
+                  const fleetScale = Math.pow(2, unitIdx);
+                  const allMaxed = ROBOT_UPGRADES.every(
+                    (up) => (unit[up.id] || 0) >= up.maxLevel,
+                  );
                   return (
                     <div
-                      key={up.id}
-                      className={`flex items-center justify-between gap-3 rounded-xl border border-stone-800 bg-stone-900/60 p-3.5 ${
-                        !stats.hasRobot ? 'opacity-55' : ''
-                      }`}
+                      key={unitIdx}
+                      className="space-y-2 rounded-xl border border-emerald-500/35 bg-emerald-950/15 p-3"
                     >
-                      <div className="min-w-0">
+                      <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-stone-100">{up.name}</span>
-                          <span className="rounded bg-stone-800 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                            Lv {lvl}/{up.maxLevel}
+                          <span className="font-semibold text-stone-100">
+                            Auto-Cart Bot #{unitIdx + 1}
+                          </span>
+                          <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                            {unitIdx === 0 ? `1x Cost (${stats.robotShopDeliveries} cycles)` : `${fleetScale}x Cost`}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-stone-400">{up.description}</p>
-                        <div className="mt-1.5 text-[11px] text-emerald-300">
-                          Current: <span className="font-semibold">{up.unitLabel(lvl)}</span>
-                          {!isMax && (
-                            <span className="text-stone-400">
-                              {' '}
-                              → Next:{' '}
-                              <span className="text-stone-200">{up.unitLabel(lvl + 1)}</span>
-                            </span>
-                          )}
-                        </div>
+                        {allMaxed && (
+                          <span className="rounded border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-300">
+                            MAXED
+                          </span>
+                        )}
                       </div>
 
-                      <button
-                        onClick={() => onBuyRobotUpgrade(up.id, cost, up.maxLevel)}
-                        disabled={!canAfford}
-                        className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-                          isMax
-                            ? 'bg-stone-800/80 text-amber-400 border border-amber-500/30 cursor-default'
-                            : canAfford
-                              ? 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
-                              : 'bg-stone-800 text-stone-500 cursor-not-allowed'
-                        }`}
-                      >
-                        {isMax ? 'MAXED' : !stats.hasRobot ? 'Locked' : `$${cost.toLocaleString()}`}
-                      </button>
+                      {ROBOT_UPGRADES.map((up) => {
+                        const lvl = unit[up.id] || 0;
+                        const isMax = lvl >= up.maxLevel;
+                        const cost = getUpgradeCost(up, lvl, fleetScale);
+                        const canAfford = stats.cash >= cost && !isMax;
+
+                        return (
+                          <div
+                            key={up.id}
+                            className="flex items-center justify-between gap-3 rounded-lg border border-stone-800 bg-stone-900/70 p-2.5"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm font-semibold text-stone-100">{up.name}</span>
+                                <span className="rounded bg-stone-800 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                                  Lv {lvl}/{up.maxLevel}
+                                </span>
+                              </div>
+                              <div className="mt-1 text-[11px] text-emerald-300">
+                                Current: <span className="font-semibold">{up.unitLabel(lvl)}</span>
+                                {!isMax && (
+                                  <span className="text-stone-400">
+                                    {' '}
+                                    → Next:{' '}
+                                    <span className="text-stone-200">{up.unitLabel(lvl + 1)}</span>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <button
+                              onClick={() => onBuyRobotUpgrade(up.id, cost, up.maxLevel, unitIdx)}
+                              disabled={!canAfford}
+                              className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                                isMax
+                                  ? 'border border-amber-500/30 bg-stone-800/80 text-amber-400 cursor-default'
+                                  : canAfford
+                                    ? 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
+                                    : 'bg-stone-800 text-stone-500 cursor-not-allowed'
+                              }`}
+                            >
+                              {isMax ? 'MAXED' : `$${cost.toLocaleString()}`}
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
                   );
                 })}
+
+                {(() => {
+                  const nextIdx = stats.robotFleet.length;
+                  const prevUnit = nextIdx > 0 ? stats.robotFleet[nextIdx - 1] : null;
+                  const prevMaxed =
+                    !prevUnit ||
+                    ROBOT_UPGRADES.every((up) => (prevUnit[up.id] || 0) >= up.maxLevel);
+                  const nextCost = Math.round(ROBOT_PURCHASE_COST * Math.pow(2, nextIdx));
+                  const canBuyNext = prevMaxed && stats.cash >= nextCost;
+
+                  return (
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-stone-100">
+                            {nextIdx === 0
+                              ? 'Checkpoint Auto-Cart Bot #1'
+                              : `Deploy Auto-Cart Bot #${nextIdx + 1} (${Math.pow(2, nextIdx)}x Upgrades)`}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-stone-300">
+                          {prevMaxed
+                            ? 'Shuttles grain between your sack and the Silo Hopper automatically.'
+                            : `Max out all upgrades on Auto-Cart Bot #${nextIdx} first to unlock Bot #${nextIdx + 1}.`}
+                        </p>
+                      </div>
+
+                      <button
+                        onClick={onBuyRobot}
+                        disabled={!canBuyNext}
+                        className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
+                          canBuyNext
+                            ? 'bg-emerald-500 text-stone-950 hover:bg-emerald-400'
+                            : 'bg-stone-800 text-stone-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {!prevMaxed ? 'Max Prev First' : `$${nextCost.toLocaleString()}`}
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 

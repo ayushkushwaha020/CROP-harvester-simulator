@@ -114,8 +114,8 @@ export class MultiLevelCornfield {
         const wz = baseZ + (frac2 - 0.5) * step * 0.34;
         if (isClearedPropFootprint(wx, wz, outerHalf)) continue;
 
-        // Uniform single crop type per level band: Levels 1-5 Makka, 6-10 Bajra, 11-15 Jowar, then repeat
-        const kind: CropKind = (Math.floor((level - 1) / 5) % 3) as CropKind;
+        // Uniform single crop type per level band: Levels 1-5 Corn, 6-10 Barley, repeating
+        const kind: CropKind = (Math.floor((level - 1) / 5) % 2) as CropKind;
         const initBio = Number((1.0 + (level - 1) * 0.04).toFixed(2));
         coords.push({
           x: wx,

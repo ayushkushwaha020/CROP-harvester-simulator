@@ -43,6 +43,7 @@ const INITIAL_STATS: GameStatsSnapshot = {
   yardUpgrades: { grainDryer: 0, turboAuger: 0, coopTruck: 0 },
   hasRobot: false,
   robotUpgrades: { robotSpeed: 0, robotCapacity: 0, robotReturn: 0 },
+  robotFleet: [],
   robotStateLabel: 'Standby at Shop',
   robotCarryKg: 0,
   robotTripCount: 0,
@@ -327,8 +328,8 @@ export function App() {
           }
           onBuyYardUpgrade={(id: YardUpgradeId) => sceneRef.current?.buyYardUpgrade(id)}
           onBuyRobot={() => sceneRef.current?.buyRobot()}
-          onBuyRobotUpgrade={(id: RobotUpgradeId, cost: number, max: number) =>
-            sceneRef.current?.buyRobotUpgrade(id, cost, max)
+          onBuyRobotUpgrade={(id: RobotUpgradeId, cost: number, max: number, unitIdx?: number) =>
+            sceneRef.current?.buyRobotUpgrade(id, cost, max, unitIdx)
           }
         />
       )}

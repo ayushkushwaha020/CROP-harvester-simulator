@@ -77,6 +77,7 @@ export interface SaveState {
   yardUpgrades?: Record<YardUpgradeId, number>;
   hasRobot: boolean;
   robotUpgrades: Record<RobotUpgradeId, number>;
+  robotFleet?: Record<RobotUpgradeId, number>[];
   robotShopDeliveries: number;
   robotState?: RobotState;
   robotCarryKg?: number;
@@ -271,6 +272,8 @@ export class CornfieldScene {
     robotCapacity: 0,
     robotReturn: 0,
   };
+  private robotFleet: Record<RobotUpgradeId, number>[] = [];
+  private extraRobots: DeliveryRobot[] = [];
   private skills: Record<string, number> = {};
   private foundRelicIds: Set<string> = new Set();
 
@@ -365,6 +368,16 @@ export class CornfieldScene {
       if (saved.yardUpgrades) this.yardUpgrades = saved.yardUpgrades;
       this.hasRobot = saved.hasRobot;
       this.robotUpgrades = saved.robotUpgrades;
+      this.robotFleet =
+        saved.robotFleet && saved.robotFleet.length > 0
+          ? saved.robotFleet
+          : saved.hasRobot
+            ? [{ ...saved.robotUpgrades }]
+            : [];
+      if (this.robotFleet.length > 0) {
+        this.hasRobot = true;
+        this.robotUpgrades = { ...this.robotFleet[0] };
+      }
       this.robot.restoreState(
         saved.robotState || 'idle',
         saved.robotCarryKg || 0,
@@ -422,6 +435,7 @@ export class CornfieldScene {
     this.characterRig.setTool(this.equippedTool);
     this.scene.add(this.characterRig.root);
     this.scene.add(this.robot.root);
+    this.syncExtraRobots();
     this.farmProps.updateYardTier(
       this.yardUpgrades.grainDryer,
       this.yardUpgrades.turboAuger,
@@ -493,6 +507,23 @@ export class CornfieldScene {
         }
       }
 
+      const robotFleet: Record<RobotUpgradeId, number>[] = [];
+      if (Array.isArray(parsed.robotFleet)) {
+        for (const item of parsed.robotFleet) {
+          if (!item || typeof item !== 'object') continue;
+          const rawItem = item as Record<string, unknown>;
+          const u: Record<RobotUpgradeId, number> = {
+            robotSpeed: 0,
+            robotCapacity: 0,
+            robotReturn: 0,
+          };
+          for (const id of Object.keys(u) as RobotUpgradeId[]) {
+            const def = ROBOT_UPGRADE_MAP[id];
+            u[id] = Math.floor(this.sanitizeFinite(rawItem[id], 0, 0, def.maxLevel));
+          }
+          robotFleet.push(u);
+        }
+      }
       const skills: Record<string, number> = {};
       if (parsed.skills && typeof parsed.skills === 'object') {
         const rawSkills = parsed.skills as Record<string, unknown>;
@@ -572,8 +603,9 @@ export class CornfieldScene {
         unlockedTools: Array.from(unlockedSet),
         upgrades,
         yardUpgrades,
-        hasRobot: Boolean(parsed.hasRobot),
-        robotUpgrades,
+        hasRobot: Boolean(parsed.hasRobot) || robotFleet.length > 0,
+        robotUpgrades: robotFleet[0] ?? robotUpgrades,
+        robotFleet,
         robotShopDeliveries: Math.floor(this.sanitizeFinite(parsed.robotShopDeliveries, 0, 0, 1e6)),
         robotState,
         robotCarryKg: this.sanitizeFinite(parsed.robotCarryKg, 0, 0, 1e6),
@@ -622,6 +654,7 @@ export class CornfieldScene {
         yardUpgrades: { ...this.yardUpgrades },
         hasRobot: this.hasRobot,
         robotUpgrades: { ...this.robotUpgrades },
+        robotFleet: this.robotFleet.map((u) => ({ ...u })),
         robotShopDeliveries: this.robot.shopDeliveries,
         robotState: this.robot.state,
         robotCarryKg: Math.round(this.robot.carryKg * 1000) / 1000,
@@ -673,6 +706,8 @@ export class CornfieldScene {
     this.rollNewContract();
     this.hasRobot = false;
     this.robotUpgrades = { robotSpeed: 0, robotCapacity: 0, robotReturn: 0 };
+    this.robotFleet = [];
+    this.syncExtraRobots();
     this.robot.reset();
     this.skills = {};
     this.foundRelicIds = new Set();
@@ -1667,29 +1702,74 @@ export class CornfieldScene {
     this.emitStats();
   }
 
+  private isRobotUnitMaxed(u: Record<RobotUpgradeId, number>): boolean {
+    for (const id of Object.keys(ROBOT_UPGRADE_MAP) as RobotUpgradeId[]) {
+      if ((u[id] || 0) < ROBOT_UPGRADE_MAP[id].maxLevel) return false;
+    }
+    return true;
+  }
+
+  private syncExtraRobots() {
+    const desiredExtra = Math.min(11, Math.max(0, this.robotFleet.length - 1));
+    while (this.extraRobots.length < desiredExtra) {
+      const bot = new DeliveryRobot();
+      if (this.scene) this.scene.add(bot.root);
+      this.extraRobots.push(bot);
+    }
+    while (this.extraRobots.length > desiredExtra) {
+      const popped = this.extraRobots.pop();
+      if (popped) {
+        this.scene?.remove(popped.root);
+        popped.dispose();
+      }
+    }
+  }
+
   public buyRobot() {
-    if (this.hasRobot || this.cash < ROBOT_PURCHASE_COST) return;
-    this.cash -= ROBOT_PURCHASE_COST;
+    const count = this.robotFleet.length;
+    if (count > 0 && !this.isRobotUnitMaxed(this.robotFleet[count - 1])) return;
+    const cost = Math.round(ROBOT_PURCHASE_COST * Math.pow(2, count));
+    if (this.cash < cost) return;
+    this.cash -= cost;
+    const fresh: Record<RobotUpgradeId, number> = {
+      robotSpeed: 0,
+      robotCapacity: 0,
+      robotReturn: 0,
+    };
+    this.robotFleet.push(fresh);
     this.hasRobot = true;
+    this.robotUpgrades = { ...this.robotFleet[0] };
+    this.syncExtraRobots();
     soundEngine.playRelic();
     this.onToast({
-      title: 'Delivery Robot Deployed!',
-      subtitle: 'Hauls ~half sack per trip to Checkpoint Harvester & returns to Shop.',
+      title: `Auto-Cart Bot #${this.robotFleet.length} Deployed!`,
+      subtitle:
+        count === 0
+          ? 'Hauls ~half sack per trip to Checkpoint Harvester & returns to Shop.'
+          : `Parallel fleet expanded! Upgrades for Bot #${this.robotFleet.length} scale ${Math.pow(2, count)}x.`,
       tone: 'cyan',
     });
     this.saveGame();
     this.emitStats();
   }
 
-  public buyRobotUpgrade(id: RobotUpgradeId, _cost?: number, _maxLevel?: number) {
-    if (!this.hasRobot) return;
+  public buyRobotUpgrade(
+    id: RobotUpgradeId,
+    _cost?: number,
+    _maxLevel?: number,
+    unitIndex = Math.max(0, this.robotFleet.length - 1),
+  ) {
+    if (this.robotFleet.length === 0) return;
+    const idx = Math.max(0, Math.min(this.robotFleet.length - 1, unitIndex));
+    const unit = this.robotFleet[idx];
     const def = ROBOT_UPGRADE_MAP[id];
-    if (!def) return;
-    const cur = this.robotUpgrades[id] || 0;
-    const cost = getUpgradeCost(def, cur);
+    if (!def || !unit) return;
+    const cur = unit[id] || 0;
+    const cost = getUpgradeCost(def, cur, Math.pow(2, idx));
     if (cur >= def.maxLevel || this.cash < cost) return;
     this.cash -= cost;
-    this.robotUpgrades[id] = cur + 1;
+    unit[id] = cur + 1;
+    this.robotUpgrades = { ...this.robotFleet[0] };
     soundEngine.playUpgrade();
     this.saveGame();
     this.emitStats();
@@ -2058,6 +2138,8 @@ export class CornfieldScene {
 
     this.characterRig?.dispose();
     this.robot.dispose();
+    for (const bot of this.extraRobots) bot.dispose();
+    this.extraRobots.length = 0;
     this.farmProps?.dispose();
 
     this.renderer.dispose();
@@ -2144,9 +2226,11 @@ export class CornfieldScene {
   }
 
   private updateRobot(dt: number, elapsed: number) {
-    const robotSpeed = 5.5 * (1 + (this.robotUpgrades.robotSpeed || 0) * 0.25);
+    const primary = this.robotFleet[0] ?? this.robotUpgrades;
+    const overflowBoost = 1 + Math.max(0, this.robotFleet.length - 12) * 0.25;
+    const robotSpeed = 5.5 * (1 + (primary.robotSpeed || 0) * 0.25) * overflowBoost;
     const perTripCapacity =
-      this.getBagCapacity() * (0.5 + (this.robotUpgrades.robotCapacity || 0) * 0.05);
+      this.getBagCapacity() * (0.5 + (primary.robotCapacity || 0) * 0.05) * overflowBoost;
 
     this.robot.update(dt, elapsed, {
       enabled: this.hasRobot,
@@ -2159,6 +2243,25 @@ export class CornfieldScene {
       onDeliverToHopper: this.robotOnDeliver,
       onCompleteShopReturn: this.robotOnShopReturn,
     });
+
+    for (let i = 0; i < this.extraRobots.length; i++) {
+      const unit = this.robotFleet[i + 1];
+      if (!unit) continue;
+      const uSpeed = 5.5 * (1 + (unit.robotSpeed || 0) * 0.25);
+      const uCap = this.getBagCapacity() * (0.5 + (unit.robotCapacity || 0) * 0.05);
+      const ang = ((i + 1) * 1.15);
+      this.extraRobots[i].update(dt, elapsed, {
+        enabled: true,
+        speed: uSpeed,
+        perTripCapacity: uCap,
+        playerX: this.playerPos.x + Math.cos(ang) * 0.65,
+        playerZ: this.playerPos.z + Math.sin(ang) * 0.65,
+        bagKg: this.bagKg,
+        onPickupFromBag: this.robotOnPickup,
+        onDeliverToHopper: this.robotOnDeliver,
+        onCompleteShopReturn: this.robotOnShopReturn,
+      });
+    }
   }
 
   private updateAtmosphere(dt: number, elapsed: number) {
@@ -2738,7 +2841,7 @@ export class CornfieldScene {
     if (this.totalKgSold >= 5) badges.push('First Harvest');
     if (this.hasRobot) badges.push('Harvester Bot');
     if (this.feverMult >= 2.0) badges.push('Fever x2');
-    if (this.currentFieldLevel >= 6) badges.push('Bajra Pioneer');
+    if (this.currentFieldLevel >= 6) badges.push('Barley Pioneer');
     if (this.allFieldsCleared) badges.push('Master Agronomist');
     publishRiftTelemetry({
       gameId: 'every-last-grain',
@@ -2844,6 +2947,7 @@ export class CornfieldScene {
       yardUpgrades: { ...this.yardUpgrades },
       hasRobot: this.hasRobot,
       robotUpgrades: { ...this.robotUpgrades },
+      robotFleet: this.robotFleet.map((u) => ({ ...u })),
       robotStateLabel: this.robot.getStateLabel(),
       robotCarryKg: this.robot.carryKg,
       robotTripCount: this.robot.tripsInCycle,
