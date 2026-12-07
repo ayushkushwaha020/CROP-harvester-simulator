@@ -26,6 +26,7 @@ import {
   MultiLevelCornfield,
 } from './cornfield';
 import { CrowFlockManager } from './crowHazard';
+import { getDifficultyProfile } from './difficultyCurve';
 import {
   buildCornCobsAndTasselGeometry,
   buildCornLeafCanopyGeometry,
@@ -276,7 +277,7 @@ export class CornfieldScene {
   private frenzyCooldown = 0;
   private feverMult = 1.0;
   private feverTimer = 0;
-  private camTrauma = 0;
+  private sessionPlaySeconds = 0;
   private crowFlock = new CrowFlockManager();
   private currentTargetCrop: TargetCropInfo | null = null;
   private activeContract: (GrainContractSnapshot & { kind: 'cut' | 'kg' | 'sell' }) | null = null;
@@ -671,7 +672,7 @@ export class CornfieldScene {
     this.crowFlock.reset();
     this.feverMult = 1.0;
     this.feverTimer = 0;
-    this.camTrauma = 0;
+    this.sessionPlaySeconds = 0;
     this.rollNewContract();
     this.hasRobot = false;
     this.robotUpgrades = { robotSpeed: 0, robotCapacity: 0, robotReturn: 0 };
@@ -2082,8 +2083,9 @@ export class CornfieldScene {
       this.updateTimers(dt);
       this.updateContracts(dt);
       this.updateRelics(dt, elapsed);
+      const diff = getDifficultyProfile(this.sessionPlaySeconds);
       this.crowFlock.update(dt, elapsed, {
-        active: this.clearedPctCache >= 10 || this.currentFieldLevel >= 2,
+        active: diff.hazardsEnabled && (this.clearedPctCache >= 10 || this.currentFieldLevel >= 2),
         outerHalf: getLevelBounds(this.currentFieldLevel).outerHalf,
         playerX: this.playerPos.x,
         playerZ: this.playerPos.z,
@@ -2103,7 +2105,6 @@ export class CornfieldScene {
           this.totalEarned += reward;
           this.grantXp(16);
           this.boostFever(0.35);
-          this.camTrauma = Math.min(1, this.camTrauma + 0.35);
           soundEngine.playRelic();
           this.spawnChaffParticles(fx, fz, 8);
           this.onToast({
@@ -2305,14 +2306,12 @@ export class CornfieldScene {
   }
 
   private updateTimers(dt: number) {
+    this.sessionPlaySeconds += dt;
     if (this.frenzyActive > 0) {
       this.frenzyActive = Math.max(0, this.frenzyActive - dt);
     }
     if (this.frenzyCooldown > 0) {
       this.frenzyCooldown = Math.max(0, this.frenzyCooldown - dt);
-    }
-    if (this.camTrauma > 0) {
-      this.camTrauma = Math.max(0, this.camTrauma - dt * 2.8);
     }
     if (this.feverTimer > 0) {
       this.feverTimer -= dt;
@@ -2435,10 +2434,7 @@ export class CornfieldScene {
 
     this.camPosSmooth.lerp(desiredPos, alpha);
     this.camLookSmooth.lerp(desiredLook, alpha);
-    const shake = this.camTrauma * this.camTrauma * 0.22;
-    const jx = shake > 0.002 ? Math.sin(performance.now() * 0.05) * shake : 0;
-    const jy = shake > 0.002 ? Math.cos(performance.now() * 0.067) * shake * 0.8 : 0;
-    this.camera.position.set(this.camPosSmooth.x + jx, this.camPosSmooth.y + jy, this.camPosSmooth.z);
+    this.camera.position.set(this.camPosSmooth.x, this.camPosSmooth.y, this.camPosSmooth.z);
     this.camera.lookAt(this.camLookSmooth);
     this.camera.updateMatrixWorld();
   }
@@ -2566,7 +2562,6 @@ export class CornfieldScene {
         harvestedNow = true;
         this.slashFlash = 0.72;
         this.slashArc.rotation.y = elapsed * (tool.isMotorized ? 18 : 9);
-        this.camTrauma = Math.min(1, this.camTrauma + (tool.isMotorized ? 0.14 : 0.1));
 
         const autoKg = kgHarvested * autoRatio;
         const bagAdd = kgHarvested - autoKg;
