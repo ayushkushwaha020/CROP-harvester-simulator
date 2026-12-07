@@ -30,6 +30,37 @@ function createCrispPlaidTexture(baseHex: number, accentHex: number): THREE.Canv
   return tex;
 }
 
+function createSkinPixelTexture(skinHex: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 16;
+  const ctx = c.getContext('2d')!;
+  const base = new THREE.Color(skinHex);
+  const hi = base.clone().offsetHSL(0, -0.02, 0.055);
+  const lo = base.clone().multiplyScalar(0.92);
+  const blush = base.clone().lerp(new THREE.Color(0xe87a70), 0.18);
+
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const h = (x * 73 + y * 151) % 13;
+      let col = base;
+      if (x === 0 || x === 15 || y === 15) col = lo;
+      else if (h < 3) col = hi;
+      else if (h === 12) col = lo;
+      if ((y === 9 || y === 10) && (x === 3 || x === 4 || x === 11 || x === 12)) {
+        col = blush;
+      }
+      ctx.fillStyle = `#${col.getHexString()}`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
  * Stylized 3D Harvester Hero Rig with live switchable Character presets & crisp pixel-fabric textures.
  */
@@ -58,6 +89,8 @@ export class CharacterRig {
   private hairMat!: THREE.MeshLambertMaterial;
   private bandMat!: THREE.MeshLambertMaterial;
   private fabricTex: THREE.CanvasTexture | null = null;
+  private skinTex: THREE.CanvasTexture | null = null;
+  private shadowDisc!: THREE.Mesh;
 
   private walkPhase = 0;
   private swingPhase = 0;
@@ -72,13 +105,29 @@ export class CharacterRig {
 
   public restoreTextures() {
     if (this.fabricTex) this.fabricTex.needsUpdate = true;
+    if (this.skinTex) this.skinTex.needsUpdate = true;
   }
 
   private buildCharacter() {
     const def = CHARACTER_MAP[this.currentCharacter];
     this.fabricTex = createCrispPlaidTexture(def.jacketColor, def.shirtColor);
+    this.skinTex = createSkinPixelTexture(def.skinColor);
 
-    this.skinMat = new THREE.MeshLambertMaterial({ color: def.skinColor });
+    const shadowGeo = new THREE.CircleGeometry(0.56, 24);
+    shadowGeo.rotateX(-Math.PI / 2);
+    this.shadowDisc = new THREE.Mesh(
+      shadowGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0x0b0f0a,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      }),
+    );
+    this.shadowDisc.position.y = 0.03;
+    this.root.add(this.shadowDisc);
+
+    this.skinMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: this.skinTex });
     this.jacketMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: this.fabricTex });
     this.shirtMat = new THREE.MeshLambertMaterial({ color: def.shirtColor });
     this.pantsMat = new THREE.MeshLambertMaterial({ color: def.pantsColor });
@@ -276,7 +325,11 @@ export class CharacterRig {
     this.shirtMat.color.setHex(def.shirtColor);
     this.pantsMat.color.setHex(def.pantsColor);
     this.packMat.color.setHex(def.packColor);
-    this.skinMat.color.setHex(def.skinColor);
+    if (this.skinTex) this.skinTex.dispose();
+    this.skinTex = createSkinPixelTexture(def.skinColor);
+    this.skinMat.map = this.skinTex;
+    this.skinMat.color.setHex(0xffffff);
+    this.skinMat.needsUpdate = true;
     this.hairMat.color.setHex(def.hairColor);
     this.bandMat.color.setHex(def.bandColor);
 
@@ -346,6 +399,7 @@ export class CharacterRig {
   public dispose() {
     this.disposeChildren(this.root);
     if (this.fabricTex) this.fabricTex.dispose();
+    if (this.skinTex) this.skinTex.dispose();
   }
 
   public setTool(toolId: ToolId) {

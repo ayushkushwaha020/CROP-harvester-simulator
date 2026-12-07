@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { soundEngine } from '../audio/soundEngine';
+import { publishRiftTelemetry } from './riftTelemetry';
 import {
   CHARACTERS,
   CHARACTER_MAP,
@@ -150,7 +151,10 @@ export class CornfieldScene {
   private lotMesh!: THREE.Mesh;
   private outerPlaneMesh!: THREE.Mesh;
   private skyMesh!: THREE.Mesh;
+  private skyMat!: THREE.ShaderMaterial;
   private sunLight!: THREE.DirectionalLight;
+  private sessionElapsed = 0;
+  private bestRunSec: number | null = null;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private soilMap!: THREE.CanvasTexture;
   private soilBump!: THREE.CanvasTexture;
@@ -737,6 +741,7 @@ export class CornfieldScene {
         midColor: { value: new THREE.Color(0x88b4d8) },
         horizonColor: { value: new THREE.Color(0xf7cb80) },
         sunDir: { value: sunDir },
+        uCycle: { value: 0 },
       },
       vertexShader: `
         varying vec3 vDir;
@@ -751,18 +756,23 @@ export class CornfieldScene {
         uniform vec3 midColor;
         uniform vec3 horizonColor;
         uniform vec3 sunDir;
+        uniform float uCycle;
         varying vec3 vDir;
         void main() {
           float h = clamp(vDir.y, 0.0, 1.0);
-          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.28, h));
-          col = mix(col, topColor, smoothstep(0.25, 0.85, h));
+          vec3 hCol = mix(horizonColor, vec3(0.99, 0.65, 0.36), uCycle);
+          vec3 mCol = mix(midColor, vec3(0.94, 0.58, 0.44), uCycle * 0.72);
+          vec3 tCol = mix(topColor, vec3(0.24, 0.28, 0.58), uCycle * 0.75);
+          vec3 col = mix(hCol, mCol, smoothstep(0.0, 0.28, h));
+          col = mix(col, tCol, smoothstep(0.25, 0.85, h));
           float sunAmt = max(dot(normalize(vDir), sunDir), 0.0);
-          col += vec3(1.0, 0.85, 0.54) * pow(sunAmt, 7.0) * 0.55;
+          col += mix(vec3(1.0, 0.85, 0.54), vec3(1.0, 0.62, 0.32), uCycle) * pow(sunAmt, 7.0) * (0.55 + 0.16 * uCycle);
           col += vec3(1.0, 0.96, 0.84) * smoothstep(0.9965, 0.9994, sunAmt) * 1.45;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
     });
+    this.skyMat = skyMat;
     this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
     this.scene.add(this.skyMesh);
 
@@ -1423,12 +1433,15 @@ export class CornfieldScene {
           if (data && slot) this.updateAllCellsForLevel(data, slot);
           this.clearedPctCache = 100;
           this.allFieldsCleared = true;
+          const runSec = Math.round(this.sessionElapsed);
+          if (this.bestRunSec === null || runSec < this.bestRunSec) this.bestRunSec = runSec;
           soundEngine.playRelic();
           this.onToast({
             title: 'All 20 Cornfields Cleared!',
             subtitle: 'Every last grain harvested across the entire farm!',
             tone: 'emerald',
           });
+          this.syncRiftTelemetry();
           this.saveGame();
           this.emitStats();
         }
@@ -1460,6 +1473,7 @@ export class CornfieldScene {
         title: 'You have unlocked the outer field.',
         tone: 'emerald',
       });
+      this.syncRiftTelemetry();
       this.saveGame();
       this.emitStats();
       return;
@@ -1739,6 +1753,8 @@ export class CornfieldScene {
     this.grantXp(kgSold * 3.5);
 
     soundEngine.playSell();
+    this.spawnTrailParticles(this.playerPos.x, 1.0, this.playerPos.z, HOPPER_POS.x, HOPPER_POS.z, 'kernel', 6);
+    this.syncRiftTelemetry();
     this.onToast({
       title: `Sold ${kgSold.toFixed(2)} kg of Corn`,
       subtitle: `+$${earned.toFixed(2)} (x${this.feverMult.toFixed(2)} Fever)`,
@@ -2161,6 +2177,10 @@ export class CornfieldScene {
       this.getEffectivePricePerKg(),
       this.clearedPctCache,
     );
+    if (this.skyMat) {
+      const cyc = 0.5 - 0.5 * Math.cos(((elapsed % 300) / 300) * Math.PI * 2);
+      this.skyMat.uniforms.uCycle.value = cyc;
+    }
 
     this.pollenTimer += dt;
     if (!this.isLowPowerMobile && this.pollenTimer > 0.05) {
@@ -2179,6 +2199,7 @@ export class CornfieldScene {
   private boostFever(delta: number) {
     this.feverTimer = 10.0;
     this.feverMult = Math.min(3.0, Math.round((this.feverMult + delta) * 100) / 100);
+    soundEngine.playComboChime(this.feverMult);
   }
 
   private rollNewContract() {
@@ -2266,6 +2287,7 @@ export class CornfieldScene {
   }
 
   private updateTimers(dt: number) {
+    this.sessionElapsed += dt;
     if (this.frenzyActive > 0) {
       this.frenzyActive = Math.max(0, this.frenzyActive - dt);
     }
@@ -2557,6 +2579,9 @@ export class CornfieldScene {
         this.clearedPctCache = this.field.getLevelClearedPercentage(this.currentFieldLevel);
         soundEngine.playHarvestTick(tool.isMotorized);
         this.spawnChaffParticles(this.targetPoint.x, this.targetPoint.z, tool.isMotorized ? 6 : 3);
+        if (stalksCleared > 0) {
+          this.spawnTrailParticles(this.targetPoint.x, 0.7, this.targetPoint.z, this.playerPos.x, this.playerPos.z, 'kernel', 3);
+        }
         this.checkAndTriggerAutoFieldUnlock();
       }
     }
@@ -2675,6 +2700,56 @@ export class CornfieldScene {
         kind: roll > 0.5 ? 'kernel' : roll > 0.18 ? 'leaf' : 'dust',
       });
     }
+  }
+
+  private spawnTrailParticles(
+    sx: number,
+    sy: number,
+    sz: number,
+    tx: number,
+    tz: number,
+    kind: 'kernel' | 'leaf' | 'dust',
+    count: number,
+  ) {
+    const dx = tx - sx;
+    const dz = tz - sz;
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= this.MAX_PARTICLES) {
+        this.particles[0] = this.particles[this.particles.length - 1];
+        this.particles.pop();
+      }
+      const maxLife = 0.32 + i * 0.04;
+      this.particles.push({
+        x: sx + (Math.random() - 0.5) * 0.35,
+        y: sy + Math.random() * 0.25,
+        z: sz + (Math.random() - 0.5) * 0.35,
+        vx: dx / maxLife + (Math.random() - 0.5) * 0.6,
+        vy: 2.4 + Math.random() * 0.8,
+        vz: dz / maxLife + (Math.random() - 0.5) * 0.6,
+        life: 0,
+        maxLife,
+        kind,
+      });
+    }
+  }
+
+  private syncRiftTelemetry() {
+    const badges: string[] = [];
+    if (this.totalKgSold >= 5) badges.push('First Harvest');
+    if (this.hasRobot) badges.push('Harvester Bot');
+    if (this.feverMult >= 2.0) badges.push('Fever x2');
+    if (this.currentFieldLevel >= 6) badges.push('Bajra Pioneer');
+    if (this.allFieldsCleared) badges.push('Master Agronomist');
+    publishRiftTelemetry({
+      gameId: 'every-last-grain',
+      title: 'Crop Harvester Simulator',
+      scoreLabel: 'Kg Sold',
+      scoreValue: Math.round(this.totalKgSold),
+      bestMilestone: this.currentFieldLevel,
+      bestRunSec: this.bestRunSec,
+      badges,
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   private updateParticles(dt: number) {

@@ -14,7 +14,7 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `12`
+- **Total Commits:** `13`
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
@@ -27,7 +27,8 @@
   9. `9889d41` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `fix: fix continuous cutting on tap/hold, double-click, and drag-orbit`
   10. `ac70122` | `2026-12-04` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add README.md with live Render game link`
   11. `564ba83` | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add 4 switchable characters, crisp plaid textures, rare crops, crow flocks, grain orders, fever & yard upgrades`
-  12. `HEAD` (`style: upgrade farmstead trees & clouds to crisp voxel blocks + 2048px shadows`) | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Replaced smooth tree crowns & clouds with Minecraft/Roblox `BoxGeometry` voxel blocks and upgraded desktop sun shadow map to `2048px`
+  12. `564ba83..HEAD~1` | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `style: upgrade farmstead trees & clouds to crisp voxel blocks + 2048px shadows`
+  13. `HEAD` (`feat: add pixel skin shading, contact AO, sky cycle, ambient chimes & RIFT telemetry`) | `2026-12-07` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Added pixel-shaded character skin textures, soft AO contact shadow disc, smooth 5-minute Day-to-Golden-Hour sky shader cycle (`uCycle`), magnetic grain/hopper pickup trails, meadow breeze audio + Fever pentatonic chimes, and cross-game RIFT telemetry (`riftTelemetry.ts`).
 
 ---
 
