@@ -433,10 +433,10 @@ export function buildFarmsteadAndLandscape(scene: THREE.Scene): AnimatedFarmProp
   // --- 6. Drifting Minecraft-Style Voxel Clouds (56 blocks -> 1 InstancedMesh) ---
   const clouds = new THREE.Group();
   createdObjects.push(clouds);
-  const cloudMat = new THREE.MeshLambertMaterial({
-    color: 0xfffbeb,
+  const cloudMat = new THREE.MeshBasicMaterial({
+    color: 0xfffef8,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.76,
     depthWrite: false,
   });
   const puffGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -444,9 +444,9 @@ export function buildFarmsteadAndLandscape(scene: THREE.Scene): AnimatedFarmProp
   puffMesh.frustumCulled = false;
   let puffIdx = 0;
   for (let c = 0; c < 14; c++) {
-    const cx = -90 + ((c * 37) % 180);
-    const cy = 38 + (c % 4) * 4;
-    const cz = -90 + ((c * 53) % 180);
+    const cx = -110 + ((c * 37) % 220);
+    const cy = 50 + (c % 4) * 5;
+    const cz = -110 + ((c * 53) % 220);
     for (let p = 0; p < 4; p++) {
       const baseR = 4 + (p % 2) * 2.2;
       instDummy.position.set(

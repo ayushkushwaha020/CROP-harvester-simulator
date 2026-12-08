@@ -88,106 +88,147 @@ export const HUD: React.FC<HUDProps> = ({
       }}
     >
       {/* Top Row — Sits at z-30 above pause backdrop so buttons stay interactive */}
-      <div className="relative z-30 flex flex-wrap items-start justify-between gap-2">
-        {/* Top-Left Status */}
-        {stats.isPlaying ? (
-          <div
-            style={{ fontSize: `${Math.round(12 * hudScale)}px` }}
-            className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-full border border-stone-700/60 bg-stone-950/65 px-3 py-1.5 shadow-lg backdrop-blur-md"
-          >
-            <span className="font-black text-emerald-400">${stats.cash.toFixed(0)}</span>
-            <span className="text-stone-600">|</span>
-            <span className="flex items-center gap-1 font-semibold text-lime-300">
-              <Wheat className="h-3 w-3 shrink-0" />
-              {stats.allFieldsCleared
-                ? 'All 20 Cleared!'
-                : `L${stats.currentFieldLevel} ${stats.lotClearedPct.toFixed(0)}%`}
-            </span>
-            <span className="text-stone-600">|</span>
-            <span className={`font-semibold ${bagFull ? 'text-rose-400 animate-pulse' : 'text-amber-300'}`}>
-              {stats.bagKg.toFixed(1)}/{stats.bagCapacity.toFixed(1)}kg
-            </span>
-            {stats.feverMult > 1.01 && (
-              <>
-                <span className="text-stone-600">|</span>
-                <span className="font-black text-yellow-300">
-                  FEVER x{stats.feverMult.toFixed(2)}
-                </span>
-              </>
-            )}
-            {stats.hasRobot && <Bot className="h-3.5 w-3.5 text-emerald-300" />}
-          </div>
-        ) : (
-          <div className="pointer-events-auto hidden w-60 rounded-2xl border border-stone-700/60 bg-stone-950/75 p-3 shadow-xl backdrop-blur-md sm:block sm:w-72 sm:p-3.5">
-            <div className="flex items-baseline justify-between">
-              <div className="text-xl font-black tracking-tight text-emerald-400 sm:text-2xl">
-                ${stats.cash.toFixed(2)}
-              </div>
-              <div className="text-xs font-semibold text-amber-300">
-                ${stats.effectivePricePerKg.toFixed(2)}/kg
-              </div>
-            </div>
-
-            <div className="mt-2">
-              <div className="flex items-center justify-between text-[11px] font-medium text-stone-300">
-                <span>Level {stats.level}</span>
-                {stats.skillPoints > 0 ? (
-                  <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
-                    {stats.skillPoints} SP {!stats.isTouchDevice ? '[J]' : ''}
+      <div className={`relative z-30 flex items-start justify-between gap-3 ${modalOpen ? 'hidden' : ''}`}>
+        {/* Top-Left Status + Docked Contract */}
+        <div className="flex flex-col items-start gap-2">
+          {stats.isPlaying ? (
+            <div
+              style={{ fontSize: `${Math.round(12 * hudScale)}px` }}
+              className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-xl border border-amber-400/35 bg-stone-950/80 px-3 py-1.5 shadow-xl shadow-black/40 backdrop-blur-md"
+            >
+              <span className="font-black text-emerald-400">${stats.cash.toFixed(2)}</span>
+              <span className="text-stone-600">|</span>
+              <span className="flex items-center gap-1 font-semibold text-lime-300">
+                <Wheat className="h-3 w-3 shrink-0" />
+                {stats.allFieldsCleared
+                  ? 'All 20 Cleared!'
+                  : `Lot ${stats.currentFieldLevel} • ${stats.lotClearedPct.toFixed(0)}%`}
+              </span>
+              <span className="text-stone-600">|</span>
+              <span className={`font-semibold ${bagFull ? 'text-rose-400 animate-pulse' : 'text-amber-300'}`}>
+                {stats.bagKg.toFixed(1)}/{stats.bagCapacity.toFixed(1)} kg
+              </span>
+              {stats.feverMult > 1.01 && (
+                <>
+                  <span className="text-stone-600">|</span>
+                  <span className="font-black text-yellow-300">
+                    FEVER x{stats.feverMult.toFixed(2)}
                   </span>
-                ) : (
-                  <span className="text-stone-400">
-                    {Math.floor(stats.xp)}/{stats.xpToNext} XP
+                </>
+              )}
+              {stats.hasRobot && <Bot className="h-3.5 w-3.5 text-emerald-300" />}
+            </div>
+          ) : (
+            <div className="pointer-events-auto hidden w-60 rounded-2xl border border-amber-400/35 bg-stone-950/80 p-3 shadow-xl backdrop-blur-md sm:block sm:w-72 sm:p-3.5">
+              <div className="flex items-baseline justify-between">
+                <div className="text-xl font-black tracking-tight text-emerald-400 sm:text-2xl">
+                  ${stats.cash.toFixed(2)}
+                </div>
+                <div className="text-xs font-semibold text-amber-300">
+                  ${stats.effectivePricePerKg.toFixed(2)}/kg
+                </div>
+              </div>
+
+              <div className="mt-2">
+                <div className="flex items-center justify-between text-[11px] font-medium text-stone-300">
+                  <span>Level {stats.level}</span>
+                  {stats.skillPoints > 0 ? (
+                    <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                      {stats.skillPoints} SP {!stats.isTouchDevice ? '[J]' : ''}
+                    </span>
+                  ) : (
+                    <span className="text-stone-400">
+                      {Math.floor(stats.xp)}/{stats.xpToNext} XP
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-800">
+                  <div
+                    className="h-full rounded-full bg-amber-400 transition-all duration-200"
+                    style={{ width: `${xpPct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-2">
+                <div className="flex items-center justify-between text-[11px] font-medium text-stone-300">
+                  <span className="flex items-center gap-1">
+                    <Wheat className="h-3.5 w-3.5 text-lime-400" />
+                    Lot {stats.currentFieldLevel}/{stats.totalFieldLevels}
                   </span>
-                )}
+                  <span className="font-bold text-lime-300">
+                    {stats.allFieldsCleared ? '100% Complete!' : `${stats.lotClearedPct.toFixed(1)}%`}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-800">
+                  <div
+                    className="h-full rounded-full bg-lime-400 transition-all duration-300"
+                    style={{ width: `${stats.lotClearedPct}%` }}
+                  />
+                </div>
+                <div className="mt-1 flex items-center justify-end text-[10px] text-stone-400">
+                  <span>
+                    {stats.allFieldsCleared
+                      ? 'Master Harvester'
+                      : stats.pendingOuterUnlock
+                        ? `Need $${stats.fieldUnlockCost}`
+                        : `Next Expansion: $${stats.fieldUnlockCost}`}
+                  </span>
+                </div>
               </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-800">
-                <div
-                  className="h-full rounded-full bg-amber-400 transition-all duration-200"
-                  style={{ width: `${xpPct}%` }}
-                />
-              </div>
-            </div>
 
-            <div className="mt-2">
-              <div className="flex items-center justify-between text-[11px] font-medium text-stone-300">
-                <span className="flex items-center gap-1">
-                  <Wheat className="h-3.5 w-3.5 text-lime-400" />
-                  Field {stats.currentFieldLevel}/{stats.totalFieldLevels}
-                </span>
-                <span className="font-bold text-lime-300">
-                  {stats.allFieldsCleared ? '100% Complete!' : `${stats.lotClearedPct.toFixed(1)}%`}
-                </span>
-              </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-800">
-                <div
-                  className="h-full rounded-full bg-lime-400 transition-all duration-300"
-                  style={{ width: `${stats.lotClearedPct}%` }}
-                />
-              </div>
-              <div className="mt-1 flex items-center justify-between text-[10px] text-stone-400">
-                <span>Rendered: L{stats.renderedFieldLevels.join(', L')}</span>
-                <span>
-                  {stats.allFieldsCleared
-                    ? 'Master Harvester'
-                    : stats.pendingOuterUnlock
-                      ? `Need $${stats.fieldUnlockCost}`
-                      : `Auto: $${stats.fieldUnlockCost}`}
-                </span>
-              </div>
+              {stats.hasRobot && (
+                <div className="mt-2 flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-2.5 py-1 text-[11px]">
+                  <span className="flex items-center gap-1.5 font-semibold text-emerald-300">
+                    <Bot className="h-3.5 w-3.5" />
+                    {stats.robotStateLabel}
+                  </span>
+                  <span className="text-stone-300">#{stats.robotShopDeliveries}</span>
+                </div>
+              )}
             </div>
+          )}
 
-            {stats.hasRobot && (
-              <div className="mt-2 flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-2.5 py-1 text-[11px]">
-                <span className="flex items-center gap-1.5 font-semibold text-emerald-300">
-                  <Bot className="h-3.5 w-3.5" />
-                  {stats.robotStateLabel}
-                </span>
-                <span className="text-stone-300">#{stats.robotShopDeliveries}</span>
-              </div>
-            )}
-          </div>
-        )}
+          {stats.isPlaying && (
+            <div className="pointer-events-none flex flex-col gap-1.5">
+              {stats.activeContract && (
+                <div className="w-60 rounded-xl border border-amber-400/45 bg-stone-950/80 px-3 py-2 shadow-xl backdrop-blur-md">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    <span>Order • +${stats.activeContract.rewardCash}</span>
+                    <span className="rounded bg-stone-900 px-1.5 py-0.5 text-stone-200">
+                      {Math.ceil(stats.activeContract.timeRemaining)}s
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-xs font-semibold text-stone-100">
+                    {stats.activeContract.title}
+                  </div>
+                  <div className="mt-1 flex items-center gap-2">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-800">
+                      <div
+                        className="h-full rounded-full bg-amber-400 transition-all"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            (stats.activeContract.progress / Math.max(1, stats.activeContract.target)) * 100,
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="text-[10px] font-bold text-amber-200">
+                      {stats.activeContract.progress}/{stats.activeContract.target}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {stats.activeCrows > 0 && (
+                <div className="w-fit animate-pulse rounded-lg border border-orange-400/60 bg-orange-950/85 px-2.5 py-1 text-[11px] font-bold text-orange-200 shadow-lg backdrop-blur-md">
+                  CROW FLOCK ({stats.activeCrows}) — Chase or Slash for Cash!
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         {/* Top-Right Compact Controls */}
         <div className="pointer-events-auto ml-auto flex items-center gap-1.5">
@@ -494,7 +535,7 @@ export const HUD: React.FC<HUDProps> = ({
                     <span className="font-bold text-emerald-300">F at Silo</span> — Weigh &amp; Sell
                   </div>
                   <div className="rounded-lg bg-stone-900/90 px-2.5 py-1.5">
-                    <span className="font-bold text-cyan-300">B / J / V / C</span> — Shop / Skills / POV / Hero
+                    <span className="font-bold text-cyan-300">B / J / V / C / M</span> — Shop / Skills / POV / Hero / Mute
                   </div>
                 </div>
               )}
@@ -503,44 +544,7 @@ export const HUD: React.FC<HUDProps> = ({
         )
       )}
 
-      {/* Active Grain Orders & Crow Alerts */}
-      {stats.isPlaying && !modalOpen && (
-        <div className="pointer-events-none fixed top-16 left-2.5 z-20 flex flex-col gap-1.5 sm:left-3">
-          {stats.activeContract && (
-            <div className="w-60 rounded-xl border border-amber-500/40 bg-stone-950/75 px-3 py-2 shadow-lg backdrop-blur-md">
-              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                <span>Order • +${stats.activeContract.rewardCash}</span>
-                <span className="text-stone-300">{Math.ceil(stats.activeContract.timeRemaining)}s</span>
-              </div>
-              <div className="mt-0.5 text-xs font-semibold text-stone-100">
-                {stats.activeContract.title}
-              </div>
-              <div className="mt-1 flex items-center gap-2">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-800">
-                  <div
-                    className="h-full rounded-full bg-amber-400 transition-all"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        (stats.activeContract.progress / Math.max(1, stats.activeContract.target)) * 100,
-                      )}%`,
-                    }}
-                  />
-                </div>
-                <span className="text-[10px] font-bold text-amber-200">
-                  {stats.activeContract.progress}/{stats.activeContract.target}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {stats.activeCrows > 0 && (
-            <div className="w-fit animate-pulse rounded-lg border border-orange-400/60 bg-orange-950/85 px-2.5 py-1 text-[11px] font-bold text-orange-200 shadow-lg backdrop-blur-md">
-              CROW FLOCK ({stats.activeCrows}) — Chase or Slash for Cash!
-            </div>
-          )}
-        </div>
-      )}
+      {/* Grain Target Bar */}
 
       {/* Bottom Row — Sits at z-30 above pause backdrop */}
       <div className="relative z-30 flex flex-col items-center gap-2">

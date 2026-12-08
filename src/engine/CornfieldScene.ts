@@ -331,6 +331,7 @@ export class CornfieldScene {
   private onStatsUpdate: (stats: GameStatsSnapshot) => void;
   private onToast: (toast: Omit<ToastItem, 'id'>) => void;
   private onOpenModal: (modal: 'shop' | 'journal' | null) => void;
+  private onToggleMute?: () => void;
   private onContextLostChange?: (lost: boolean) => void;
 
   constructor(
@@ -339,6 +340,7 @@ export class CornfieldScene {
       onStatsUpdate: (stats: GameStatsSnapshot) => void;
       onToast: (toast: Omit<ToastItem, 'id'>) => void;
       onOpenModal: (modal: 'shop' | 'journal' | null) => void;
+      onToggleMute?: () => void;
       onContextLostChange?: (lost: boolean) => void;
     },
   ) {
@@ -346,6 +348,7 @@ export class CornfieldScene {
     this.onStatsUpdate = callbacks.onStatsUpdate;
     this.onToast = callbacks.onToast;
     this.onOpenModal = callbacks.onOpenModal;
+    this.onToggleMute = callbacks.onToggleMute;
     this.onContextLostChange = callbacks.onContextLostChange;
 
     const saved = this.loadSave();
@@ -1599,13 +1602,13 @@ export class CornfieldScene {
 
   public requestPointerLock(preferTouch = false) {
     soundEngine.unlock();
+    this.touchPlayActive = true;
+    this.emitStats();
     if (
       preferTouch ||
       this.isTouchDevice ||
       typeof this.renderer.domElement.requestPointerLock !== 'function'
     ) {
-      this.touchPlayActive = true;
-      this.emitStats();
       return;
     }
     try {
@@ -1818,6 +1821,7 @@ export class CornfieldScene {
     if (dist > HOPPER_INTERACT_RADIUS) return;
 
     const kgSold = this.bagKg;
+    this.boostFever(0.28);
     const price = this.getEffectivePricePerKg();
     const dryerBonus = (this.yardUpgrades.grainDryer || 0) * 8;
     const avgRareMult = kgSold > 0 ? 1 + this.bagValueBonusKg / kgSold : 1;
@@ -1828,7 +1832,6 @@ export class CornfieldScene {
     this.cash += earned;
     this.totalEarned += earned;
     this.totalKgSold += kgSold;
-    this.boostFever(0.28);
     this.advanceContract('sell', kgSold);
     this.grantXp(kgSold * 3.5);
 
@@ -1900,6 +1903,10 @@ export class CornfieldScene {
     if (code === 'KeyJ') {
       this.exitPointerLock();
       this.onOpenModal('journal');
+      return;
+    }
+    if (code === 'KeyM') {
+      this.onToggleMute?.();
       return;
     }
 
@@ -2311,11 +2318,11 @@ export class CornfieldScene {
     const truckMult = 1 + (this.yardUpgrades.coopTruck || 0) * 0.22;
     const scale = (1 + (this.currentFieldLevel - 1) * 0.35) * truckMult;
     if (roll === 1) {
-      const tgt = Math.round(18 + this.currentFieldLevel * 4);
+      const tgt = Math.round(9 + this.currentFieldLevel * 3);
       this.activeContract = {
         id: `gc_${this.contractCounter}`,
         kind: 'cut',
-        title: `Harvest Blitz: Cut ${tgt} Corn Stalks`,
+        title: `Harvest Blitz: Cut ${tgt} Stalks`,
         progress: 0,
         target: tgt,
         timeRemaining: 50,
@@ -2323,11 +2330,11 @@ export class CornfieldScene {
         rewardXp: 24,
       };
     } else if (roll === 2) {
-      const tgtKg = Math.round((8 + this.currentFieldLevel * 3) * 10) / 10;
+      const tgtKg = Math.round((4 + this.currentFieldLevel * 2) * 10) / 10;
       this.activeContract = {
         id: `gc_${this.contractCounter}`,
         kind: 'kg',
-        title: `Sack Quota: Gather ${tgtKg} kg Grain`,
+        title: `Sack Quota: Gather ${tgtKg} kg`,
         progress: 0,
         target: tgtKg,
         timeRemaining: 55,
@@ -2335,11 +2342,11 @@ export class CornfieldScene {
         rewardXp: 28,
       };
     } else {
-      const sellKg = Math.round((7 + this.currentFieldLevel * 2.5) * 10) / 10;
+      const sellKg = Math.round((4 + this.currentFieldLevel * 1.8) * 10) / 10;
       this.activeContract = {
         id: `gc_${this.contractCounter}`,
         kind: 'sell',
-        title: `Silo Order: Weigh ${sellKg} kg at Hopper`,
+        title: `Silo Order: Weigh ${sellKg} kg`,
         progress: 0,
         target: sellKg,
         timeRemaining: 60,
@@ -2449,6 +2456,14 @@ export class CornfieldScene {
       move.normalize().multiplyScalar(speed * dt);
       this.playerPos.x = Math.max(-activeHalf + 0.6, Math.min(activeHalf - 0.6, this.playerPos.x + move.x));
       this.playerPos.z = Math.max(-activeHalf + 0.6, Math.min(activeHalf - 0.6, this.playerPos.z + move.z));
+      // Solid Silo Hopper collider so player doesn't walk into funnel geometry
+      const hdx = this.playerPos.x - HOPPER_POS.x;
+      const hdz = this.playerPos.z - HOPPER_POS.z;
+      const hDist = Math.hypot(hdx, hdz);
+      if (hDist > 0.001 && hDist < 1.85) {
+        this.playerPos.x = HOPPER_POS.x + (hdx / hDist) * 1.85;
+        this.playerPos.z = HOPPER_POS.z + (hdz / hDist) * 1.85;
+      }
       if (this.grounded) {
         this.walkBobPhase += dt * (isSprinting ? 13 : 9);
       }
@@ -2571,7 +2586,11 @@ export class CornfieldScene {
     tz = Math.max(-activeHalf + 0.4, Math.min(activeHalf - 0.4, tz));
 
     this.targetPoint.set(tx, 0.05, tz);
-    this.hasValidTarget = Math.hypot(tx - this.playerPos.x, tz - this.playerPos.z) <= reach + 0.5;
+    const blockedBySilo =
+      Math.hypot(tx - HOPPER_POS.x, tz - HOPPER_POS.z) < 1.75;
+    this.hasValidTarget =
+      !blockedBySilo &&
+      Math.hypot(tx - this.playerPos.x, tz - this.playerPos.z) <= reach + 0.5;
 
     const r = this.getEffectiveRadius();
     this.reticleGroup.visible = this.hasValidTarget;

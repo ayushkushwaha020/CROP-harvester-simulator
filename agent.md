@@ -14,7 +14,7 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `14`
+- **Total Commits:** `15`
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
@@ -29,7 +29,8 @@
   11. `564ba83` | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add 4 switchable characters, crisp plaid textures, rare crops, crow flocks, grain orders, fever & yard upgrades`
   12. `564ba83..HEAD~2` | `2026-12-05` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `style: upgrade farmstead trees & clouds to crisp voxel blocks + 2048px shadows`
   13. `2dd03b3` | `2026-12-07` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add pixel skin shading, contact AO, sky cycle, ambient chimes & RIFT telemetry`
-  14. `HEAD` (`feat: rename crops to Corn & Barley and add unlimited sequential auto-cart fleet`) | `2026-12-07` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Simplified crop labels across levels to **Corn** and **Barley** and upgraded Auto-Cart / Delivery Robot (`robotFleet`) to support unlimited sequential cart purchases & `2x` scaling upgrades after maxing the previous bot.
+  14. `ae806fc` | `2026-12-07` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: rename crops to Corn & Barley and add unlimited sequential auto-cart fleet`
+  15. `HEAD` (`fix: apply Fever multiplier accurately, wire M mute, add Silo collision & polish HUD/clouds`) | `2026-12-08` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Fixed Fever multiplier ordering in `sellBagAtHopper`, bound `M` mute hotkey, added solid Silo Hopper collider & harvest block-through check, fixed monotonic tool reach & stat rounding (`0.9 -> 1.0`, `Scythe 6.4m`), brightened sunlit clouds, docked Order cards safely under top HUD, and resumed gameplay directly when closing modals.
 
 ---
 

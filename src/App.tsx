@@ -87,6 +87,7 @@ export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<CornfieldScene | null>(null);
   const toastIdRef = useRef(1);
+  const resumeAfterModalRef = useRef(false);
 
   const [stats, setStats] = useState<GameStatsSnapshot>(INITIAL_STATS);
   const [modal, setModal] = useState<'shop' | 'journal' | null>(null);
@@ -124,7 +125,21 @@ export function App() {
         onStatsUpdate: setStats,
         onToast: pushToast,
         onOpenModal: (next) => {
-          setModal((prev) => (prev === next ? null : next));
+          setModal((prev) => {
+            if (prev === next) {
+              if (resumeAfterModalRef.current) {
+                resumeAfterModalRef.current = false;
+                sceneRef.current?.requestPointerLock();
+              }
+              return null;
+            }
+            return next;
+          });
+        },
+        onToggleMute: () => {
+          const next = !soundEngine.isMuted();
+          soundEngine.setMuted(next);
+          setMuted(next);
         },
         onContextLostChange: setContextLost,
       });
@@ -160,15 +175,23 @@ export function App() {
     };
   }, []);
 
+  const closeModal = useCallback(() => {
+    setModal(null);
+    if (resumeAfterModalRef.current) {
+      resumeAfterModalRef.current = false;
+      sceneRef.current?.requestPointerLock();
+    }
+  }, []);
+
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.code === 'Escape' && modal !== null) {
-        setModal(null);
+        closeModal();
       }
     };
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [modal]);
+  }, [modal, closeModal]);
 
   const handleToggleFullscreen = async () => {
     const doc = document as Document & {
@@ -298,10 +321,12 @@ export function App() {
         onEnterField={() => sceneRef.current?.requestPointerLock(stats.isTouchDevice)}
         onExitPlay={() => sceneRef.current?.exitPointerLock()}
         onOpenShop={() => {
+          resumeAfterModalRef.current = stats.isPlaying;
           sceneRef.current?.exitPointerLock();
           setModal('shop');
         }}
         onOpenJournal={() => {
+          resumeAfterModalRef.current = stats.isPlaying;
           sceneRef.current?.exitPointerLock();
           setModal('journal');
         }}
@@ -320,7 +345,7 @@ export function App() {
       {modal === 'shop' && (
         <SupplyTerminalModal
           stats={stats}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
           onSelectCharacter={(id: CharacterId) => sceneRef.current?.setCharacter(id)}
           onBuyOrEquipTool={(id: ToolId) => sceneRef.current?.buyOrEquipTool(id)}
           onBuyUpgrade={(id: UpgradeId, cost: number, max: number) =>
@@ -337,7 +362,7 @@ export function App() {
       {modal === 'journal' && (
         <JournalModal
           stats={stats}
-          onClose={() => setModal(null)}
+          onClose={closeModal}
           onBuySkill={(id, maxRank, costPerRank, req) =>
             sceneRef.current?.buySkill(id, maxRank, costPerRank, req)
           }
