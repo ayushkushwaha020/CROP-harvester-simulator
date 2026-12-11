@@ -76,6 +76,21 @@ export const CHARACTERS: CharacterDef[] = [
     swatchHex: '#06b6d4',
     hatStyle: 'visor',
   },
+  {
+    id: 'reaper',
+    name: 'Harvest Reaper',
+    tagline: 'Hooded charcoal shroud, bone-pale visage, and a crescent scythe strapped across the back.',
+    jacketColor: 0x1c1917,
+    shirtColor: 0x57534e,
+    pantsColor: 0x0c0a09,
+    hatColor: 0x292524,
+    bandColor: 0x7f1d1d,
+    skinColor: 0xd6cfc2,
+    hairColor: 0x0c0a09,
+    packColor: 0x1c1917,
+    swatchHex: '#7f1d1d',
+    hatStyle: 'hood',
+  },
 ];
 
 export const CHARACTER_MAP: Record<CharacterId, CharacterDef> = CHARACTERS.reduce(

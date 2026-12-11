@@ -14,7 +14,7 @@
 ---
 
 ## 2. Commit History & Count
-- **Total Commits:** `15`
+- **Total Commits:** `16`
 - **Recorded History:**
   1. `bb4cd7824d7c445b56866e42149a6a7692a6062b` | `2026-12-03 11:05:02 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: initialize Every Last Grain 3D cornfield harvesting simulator` (`27` files, `8,619` insertions)
   2. `3677d72` | `2026-12-03 11:27 +0530` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `docs: add agent.md repository ledger`
@@ -31,6 +31,7 @@
   13. `2dd03b3` | `2026-12-07` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add pixel skin shading, contact AO, sky cycle, ambient chimes & RIFT telemetry`
   14. `ae806fc` | `2026-12-07` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: rename crops to Corn & Barley and add unlimited sequential auto-cart fleet`
   15. `HEAD` (`fix: apply Fever multiplier accurately, wire M mute, add Silo collision & polish HUD/clouds`) | `2026-12-08` | `Ayush Kushwaha <ayushkush880@gmail.com>` | Fixed Fever multiplier ordering in `sellBagAtHopper`, bound `M` mute hotkey, added solid Silo Hopper collider & harvest block-through check, fixed monotonic tool reach & stat rounding (`0.9 -> 1.0`, `Scythe 6.4m`), brightened sunlit clouds, docked Order cards safely under top HUD, and resumed gameplay directly when closing modals.
+16. `HEAD` | `2026-12-11` | `Ayush Kushwaha <ayushkush880@gmail.com>` | `feat: add Harvest Reaper skin with hooded rig & back-strapped scythe` (5th switchable character preset with 7-piece peaked hood, crimson glowing eyes, and a torso-mounted cosmetic scythe with an extruded crescent blade; README & ledger updated)
 
 ---
 
@@ -86,7 +87,7 @@ git push -u origin feat/crop-harvester-simulator
 - `src/engine/CornfieldScene.ts` (`CornfieldScene`, `SaveState`) — Main Three.js loop, 1st/2nd/3rd-person POV camera, texel-snapped player shadow frustum, 3-field rendering window (`[prev, current, next]`), auto-unlock (`$250` + deadlock subsidy + Level 20 completion), and schema-validated `localStorage` persistence (`every_last_grain_multilevel_v1`)
 - `src/engine/cornfield.ts` (`MultiLevelCornfield`, `getLevelBounds`, `getVisibleFieldLevels`, `generateRelics`) — 20 concentric field levels with 2D spatial bucket grid (`O(1)` local swath harvest & relic checks)
 - `src/engine/cornGeometry.ts` (`buildCornStalkGeometry`, `buildCornLeafCanopyGeometry`, `buildCornCobsAndTasselGeometry`, `injectCornWindShader`) — Tapered zero-`alphaTest` leaves, cobs/tassels, and `begin_vertex` GPU wind/parting shader
-- `src/engine/CharacterRig.ts` (`CharacterRig`) — Articulated stylized harvester character with full GPU resource disposal
+- `src/engine/CharacterRig.ts` (`CharacterRig`) — Articulated stylized harvester character with 5 switchable presets (including the hooded `Harvest Reaper` with a cosmetic scythe strapped across the back) and full GPU resource disposal
 - `src/engine/DeliveryRobot.ts` (`DeliveryRobot`) — Autonomous 3D rover hauling ~50% sack per trip and persisting hauling state across reloads
 - `src/engine/farmsteadProps.ts` (`buildFarmsteadAndLandscape`) — Instanced trees, clouds, hay bales, windmill blades, silo, barn, tractor (zero global `PointLight`, full cleanup)
 - `src/engine/proceduralTextures.ts` — Procedural soil, corn stalk/leaf/cob (no edge alpha bleed), corrugated metal, barn wood, meadow, glow sprite, and `ScaleDisplayBoard` textures

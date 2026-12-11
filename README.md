@@ -6,7 +6,7 @@ A 3D cornfield harvesting and farm progression browser game built with **Three.j
 
 ## Features
 - **20 Concentric Cornfield Levels & Rare Crops:** Harvest dense 3D cornfields with GPU wind-sway, soil bump-mapping, and rare **Starlight Sun-Corn** (`3.2x` value) + **Crimson Turbo Maize** (`-6s` Frenzy CD).
-- **4 Switchable Characters (`C` or Shop):** Swap live between `Sunny Homestead`, `Prairie Ranger`, `Harvest Ace`, and `Bio-Agri Cadet` with crisp pixel-plaid textures and custom headgear.
+- **5 Switchable Characters (`C` or Shop):** Swap live between `Sunny Homestead`, `Prairie Ranger`, `Harvest Ace`, `Bio-Agri Cadet`, and the hooded `Harvest Reaper` (crescent scythe strapped across the back) with crisp pixel-plaid textures and custom headgear.
 - **Fever Combos, Grain Orders & Crow Flocks:** Stack **Harvest Fever (`x1–x3`)**, beat timed **Grain Orders**, scare swooping **Crow Flocks** for bonus cash, and upgrade your **Farmstead Silo Yard** (`Brick Grain Dryer`, `High-Lift Auger`, `Co-op Truck`).
 - **Tool & Gear Progression:** Upgrade harvesting tools, bag capacity, swath radius, movement boots, and autonomous Delivery Robot.
 - **Autonomous Delivery Robot:** Deploy a farm delivery robot to shuttle harvested grain from your bag to the Hopper.

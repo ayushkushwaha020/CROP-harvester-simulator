@@ -76,6 +76,7 @@ export class CharacterRig {
   private rightLeg = new THREE.Group();
   private hatMount = new THREE.Group();
   private backpackCornPile!: THREE.Mesh;
+  private backScythe!: THREE.Group;
   private handToolMount = new THREE.Group();
   private toolRotor: THREE.Object3D | null = null;
   private leftEye!: THREE.Mesh;
@@ -88,6 +89,7 @@ export class CharacterRig {
   private skinMat!: THREE.MeshLambertMaterial;
   private hairMat!: THREE.MeshLambertMaterial;
   private bandMat!: THREE.MeshLambertMaterial;
+  private eyeMat!: THREE.MeshLambertMaterial;
   private fabricTex: THREE.CanvasTexture | null = null;
   private skinTex: THREE.CanvasTexture | null = null;
   private shadowDisc!: THREE.Mesh;
@@ -138,7 +140,7 @@ export class CharacterRig {
     this.bandMat = new THREE.MeshLambertMaterial({ color: def.bandColor });
     this.hairMat = new THREE.MeshLambertMaterial({ color: def.hairColor });
     const scleraMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-    const eyeMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+    this.eyeMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
 
     this.hips.position.y = 0.84;
     this.root.add(this.hips);
@@ -238,6 +240,9 @@ export class CharacterRig {
 
     this.torso.add(packGroup);
 
+    this.buildBackScythe();
+    this.torso.add(this.backScythe);
+
     // --- Expressive Minecraft + Roblox Voxel Head & Hat Mount ---
     this.head.position.y = 0.62;
     this.torso.add(this.head);
@@ -266,9 +271,9 @@ export class CharacterRig {
     leftSclera.position.set(-0.095, 0.24, 0.22);
     const rightSclera = new THREE.Mesh(scleraGeo, scleraMat);
     rightSclera.position.set(0.095, 0.24, 0.22);
-    this.leftEye = new THREE.Mesh(pupilGeo, eyeMat);
+    this.leftEye = new THREE.Mesh(pupilGeo, this.eyeMat);
     this.leftEye.position.set(-0.095, 0.24, 0.225);
-    this.rightEye = new THREE.Mesh(pupilGeo, eyeMat);
+    this.rightEye = new THREE.Mesh(pupilGeo, this.eyeMat);
     this.rightEye.position.set(0.095, 0.24, 0.225);
     this.head.add(leftSclera, rightSclera, this.leftEye, this.rightEye);
 
@@ -313,6 +318,51 @@ export class CharacterRig {
     this.setTool('husker');
   }
 
+  /** Cosmetic crescent scythe strapped across the back for the Harvest Reaper skin. */
+  private buildBackScythe() {
+    this.backScythe = new THREE.Group();
+    this.backScythe.position.set(0.02, 0.34, -0.5);
+    this.backScythe.rotation.set(0.16, 0, 0.62);
+    this.backScythe.visible = false;
+
+    const shaftMat = new THREE.MeshStandardMaterial({ color: 0x44403c, roughness: 0.7 });
+    const gripMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.85 });
+    const bladeMat = new THREE.MeshStandardMaterial({
+      color: 0xd6d3d1,
+      metalness: 0.9,
+      roughness: 0.15,
+      emissive: 0x1f2937,
+      emissiveIntensity: 0.35,
+    });
+
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 1.5, 6), shaftMat);
+    shaft.castShadow = true;
+    this.backScythe.add(shaft);
+
+    for (const y of [-0.36, -0.16, 0.04]) {
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.06, 6), gripMat);
+      wrap.position.y = y;
+      this.backScythe.add(wrap);
+    }
+
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(0, 0);
+    bladeShape.quadraticCurveTo(0.36, 0.03, 0.64, 0.18);
+    bladeShape.quadraticCurveTo(0.34, -0.12, 0.02, -0.06);
+    bladeShape.lineTo(0, 0);
+    const blade = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(bladeShape, { depth: 0.022, bevelEnabled: false }),
+      bladeMat,
+    );
+    blade.position.set(0.02, 0.7, -0.011);
+    blade.castShadow = true;
+    this.backScythe.add(blade);
+
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.07), gripMat);
+    collar.position.set(0.03, 0.7, 0);
+    this.backScythe.add(collar);
+  }
+
   public setCharacter(characterId: CharacterId) {
     this.currentCharacter = characterId;
     const def = CHARACTER_MAP[characterId] || CHARACTER_MAP.classic_farmer;
@@ -332,6 +382,11 @@ export class CharacterRig {
     this.skinMat.needsUpdate = true;
     this.hairMat.color.setHex(def.hairColor);
     this.bandMat.color.setHex(def.bandColor);
+
+    const isReaper = characterId === 'reaper';
+    this.backScythe.visible = isReaper;
+    this.eyeMat.color.setHex(isReaper ? 0xb91c1c : 0x111827);
+    this.eyeMat.emissive.setHex(isReaper ? 0x7f1d1d : 0x000000);
 
     this.rebuildHat(def);
   }
@@ -366,6 +421,23 @@ export class CharacterRig {
       const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.08), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
       goggles.position.set(0, 0.12, 0.23);
       this.hatMount.add(dome, bill, goggles);
+    } else if (def.hatStyle === 'hood') {
+      // Tattered reaper hood with a peaked crown and shoulder cowl
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.62, 0.14), hatMat);
+      back.position.set(0, -0.22, -0.26);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.14, 0.62), hatMat);
+      top.position.set(0, 0.04, -0.02);
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.56, 0.56), hatMat);
+      sideL.position.set(-0.26, -0.2, -0.02);
+      const sideR = sideL.clone();
+      sideR.position.x = 0.26;
+      const peak = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.34), hatMat);
+      peak.position.set(0, 0.14, -0.08);
+      const peakTip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.18), hatMat);
+      peakTip.position.set(0, 0.24, -0.1);
+      const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.16, 0.7), hatMat);
+      cowl.position.set(0, -0.5, -0.02);
+      this.hatMount.add(back, top, sideL, sideR, peak, peakTip, cowl);
     } else {
       // cyber_agronomist holographic visor & tech helmet
       const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.46), hatMat);

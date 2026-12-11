@@ -4,7 +4,8 @@ export type CharacterId =
   | 'classic_farmer'
   | 'prairie_ranger'
   | 'golden_baron'
-  | 'cyber_agronomist';
+  | 'cyber_agronomist'
+  | 'reaper';
 
 export interface CharacterDef {
   id: CharacterId;
@@ -19,7 +20,7 @@ export interface CharacterDef {
   hairColor: number;
   packColor: number;
   swatchHex: string;
-  hatStyle: 'sunhat' | 'ranger' | 'cap' | 'visor';
+  hatStyle: 'sunhat' | 'ranger' | 'cap' | 'visor' | 'hood';
 }
 
 export type ToolId =
